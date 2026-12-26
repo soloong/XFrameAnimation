@@ -6,6 +6,31 @@ An Android frame-animation library with two complementary optimizations: **LazyA
 
 [Lazy vs Atlas](#lazy-vs-atlas-which-player-should-i-use) · [Compiler role](#where-the-compiler-fits) · [Run the demo](#run-the-demo) · [Integration](#integration) · [Playback](#playback) · [Choosing a mode](#choosing-a-mode) · [Compiler](#compiler) · [Testing](#testing)
 
+## See it and try it
+
+![Demo source animation: a sixteen-frame rotating trail](docs/images/orbit.gif)
+
+Source-animation preview: 16 frames at 60 ms each. Install the demo to switch between Lazy, Atlas, Both and Auto and inspect the selected player.
+
+**[Download demo APK](https://github.com/soloong/XFrameAnimation/releases/download/v0.1.0/xframe-demo-v0.1.0.apk)** · **[Download AAR](https://github.com/soloong/XFrameAnimation/releases/download/v0.1.0/xframe-v0.1.0.aar)** · [v0.1.0 release](https://github.com/soloong/XFrameAnimation/releases/tag/v0.1.0)
+
+The demo requires Android 7.0 / API 24 or later. Integration and source-build instructions follow below.
+
+## What problem does it solve?
+
+When your designers already deliver PNG frame sequences, keep the familiar `animation-list` workflow and choose the optimization that fits each animation:
+
+- **Many large frames, constrained memory:** Lazy decodes on demand, prefetches and reuses bitmap storage rather than retaining every frame upfront.
+- **Frequent playback, repeated decoding:** Atlas prepares a sheet before playback and draws indexed regions at runtime.
+- **Transparent space and repeated content:** the build-time compiler crops, partitions and shares pixels to reduce packed pixel area.
+- **Different animations, different tradeoffs:** Auto considers sheet size, decode pressure, memory and draw calls to select Lazy or Atlas.
+
+### A reproducible compiler result
+
+For the same sixteen 256×256 PNG frames, original files total **41,593 bytes**. The generated atlas PNG and index total **19,153 bytes**, a **54.0% reduction in encoded file size**.
+
+This atlas needs ten region draws per frame on average, above Auto's draw budget, so Auto selects Lazy. The decision accounts for playback costs as well as packing savings. [Raw figures, report and reproduction commands](docs/compiler-example.md). This compares source PNGs with atlas/index files, not the complete APK size.
+
 ## Lazy vs Atlas: which player should I use?
 
 XFrameAnimation has **two runtime players** and **one build-time toolchain**:

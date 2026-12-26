@@ -6,6 +6,31 @@
 
 [Lazy 与 Atlas](#lazy-与-atlas区别和用途) · [compiler 的作用](#compiler-的作用) · [运行示例](#运行示例) · [接入项目](#接入项目) · [加载与播放](#加载与播放) · [模式选择](#模式选择) · [图集编译](#图集编译) · [测试](#测试)
 
+## 先看效果，直接体验
+
+![Demo 源素材预览：16帧旋转光点](docs/images/orbit.gif)
+
+Demo 源素材预览：16帧，每帧60毫秒。安装 Demo 可切换 Lazy、Atlas、Both、Auto，查看实际采用的播放器。
+
+**[下载 Demo APK](https://github.com/soloong/XFrameAnimation/releases/download/v0.1.0/xframe-demo-v0.1.0.apk)** · **[下载 AAR](https://github.com/soloong/XFrameAnimation/releases/download/v0.1.0/xframe-v0.1.0.aar)** · [v0.1.0 Release](https://github.com/soloong/XFrameAnimation/releases/tag/v0.1.0)
+
+Demo 要求 Android 7.0（API 24）及以上。接入方法见下方示例，也可直接从源码构建。
+
+## 这个库解决什么问题
+
+当美术已经交付一组 PNG 序列帧时，可以继续使用熟悉的 `animation-list`，按业务需要选择优化方式：
+
+- **帧多、图片大，想控制内存：** Lazy 按需解码，预读并复用 Bitmap，不必把全部帧一次性常驻。
+- **动画频繁播放，想减少反复解码：** Atlas 在播放前准备图集，运行时根据索引绘制区域。
+- **素材透明区域多、重复内容多：** compiler 在构建阶段裁剪、分区和共享像素，减少打包像素。
+- **不同动画适合不同策略：** Auto 综合图集大小、解码压力、内存和绘制次数决定采用 Lazy 还是 Atlas。
+
+### 一个可复现的编译结果
+
+同一组16张256×256 PNG，原文件合计 **41,593字节**；compiler 生成的图集 PNG 与索引合计 **19,153字节**，编码文件体积减少 **54.0%**。
+
+这组素材的 Atlas 每帧平均需要绘制10个区域，超出 Auto 的绘制预算，因此 Auto 选择 Lazy。它说明 compiler 同时考虑打包收益与播放成本。[原始数据、报告和复现命令](docs/compiler-example.md)。这里比较的是源 PNG 与图集/索引文件，不是整个 APK 的缩减比例。
+
 ## Lazy 与 Atlas：区别和用途
 
 XFrameAnimation 包含 **两种运行时播放器** 和 **一套构建时工具**：
