@@ -2,9 +2,73 @@
 
 [English](README.md) · **简体中文** · [示例应用](demo/src/main/java/io/github/soloong/xframe/demo/DemoActivity.java) · [许可](#许可)
 
-一个面向 Java 和 Kotlin 项目的 Android 序列帧动画库。沿用 Android 的 `animation-list` 描述帧顺序和时长。可以按需解码单张图片，也可以在构建时对 PNG 裁剪、分区、去重并装入一张图集。两种播放器使用相同的播放与时间接口。
+一个面向 Java 和 Kotlin 项目的 Android 序列帧动画库，提供两种互补的优化方式：**LazyAnimationDrawable 通过按需加载控制帧位图内存；AtlasAnimationDrawable 通过播放预编译图集，减少逐帧 PNG 解码。** **compiler** 则在构建机上把原始 `animation-list` 和 PNG 编译成图集及帧索引。两种播放器共用播放与时间接口。
 
-[运行示例](#运行示例) · [接入项目](#接入项目) · [加载与播放](#加载与播放) · [模式选择](#模式选择) · [图集编译](#图集编译) · [测试](#测试)
+[Lazy 与 Atlas](#lazy-与-atlas区别和用途) · [compiler 的作用](#compiler-的作用) · [运行示例](#运行示例) · [接入项目](#接入项目) · [加载与播放](#加载与播放) · [模式选择](#模式选择) · [图集编译](#图集编译) · [测试](#测试)
+
+## Lazy 与 Atlas：区别和用途
+
+XFrameAnimation 包含 **两种运行时播放器** 和 **一套构建时工具**：
+
+| 组件 | 输入 | 职责 | 在哪里运行 |
+| --- | --- | --- | --- |
+| [`LazyAnimationDrawable`](xframe/src/main/java/io/github/soloong/xframe/animation/LazyAnimationDrawable.java) | 原始 `animation-list` 和独立帧图片 | 按需解码、预读下一帧、缓存有限工作集、复用 Bitmap 存储 | Android 设备 |
+| [`AtlasAnimationDrawable`](xframe/src/main/java/io/github/soloong/xframe/animation/AtlasAnimationDrawable.java) | 编译后的图集 PNG 与配套 `.idx` | 根据索引读取帧时长和区域坐标，从已解码图集中绘制各帧 | Android 设备 |
+| [`compiler/`](compiler) | 原始帧列表 XML 与 PNG | 裁剪、分区、去重、打包像素，生成图集、索引和资源元数据 | 开发机 / 构建机，打包 APK 之前 |
+
+### LazyAnimationDrawable：保留原始帧，控制运行时内存
+
+**Lazy 的目标是避免一次性解码并持有全部动画帧。** 它读取原始帧列表，在解码线程按需加载图片，预读下一帧，使用有限缓存和可复用 Bitmap 存储完成播放。普通 XML 加载路径也会准备首帧；`fromFixedSize()` 支持先解析帧表，在播放时再解码，并指定目标尺寸。
+
+- **主要收益：** 解码后的图片内存随工作集控制，而非直接累加所有帧。
+- **适用场景：** 帧数多、单帧大、低频播放、各帧变化较大，或希望保持原始资源、直接接入的动画。
+- **成本：** 缓存未命中时仍需解码图片。Bitmap 复用减少重新分配，但不会消除解码本身。
+- **需要 compiler 吗？** 不需要。只接入运行库，保留原始帧 XML 和图片，通过 XFrame 加载即可。
+
+缓存数量不等于全部内存占用，还需计算当前显示帧、正在解码的图片和复用池。Auto 对 Lazy 使用的“五帧”估算是选型策略，不是 Lazy 的固定内存上限。
+
+### AtlasAnimationDrawable：构建时准备像素，播放时查表绘制
+
+**Atlas 的目标是减少播放过程中对独立 PNG 的反复解码。** 加载时读取图集位图及二进制索引，播放时按索引中的矩形区域还原每一帧。索引保留原始画布尺寸、区域位置、帧时长、密度及单次/循环播放设置。
+
+它不只是把完整帧逐张排列到大图：compiler 会裁掉透明边缘、拆分有效区域、去重相同像素块，并尝试让相邻帧复用相同矩形。每帧都有完整的区域映射，绘制某一帧不需要先重放前面的帧。
+
+- **主要收益：** 将逐帧图片解码转成图集区域绘制；静态和重复内容可进一步减少打包像素面积。
+- **适用场景：** 高频循环播放、透明区域多、含可复用静态部分、且能落入图集预算的动画特效。
+- **成本：** 图集解码后需常驻到引用释放；每帧可能包含多个区域绘制。内容密集、变化大或过长的序列，可能更适合 Lazy。
+- **需要 compiler 吗？** 需要提前生成图集 PNG 与配套 `.idx`，可使用 Gradle 集成，也可单独运行工具后将产物放入 assets。
+
+从 **同一个 `Sheet`** 创建的多个播放器共享图集位图与索引，各自管理播放时钟和回调。部分密度适配路径还会创建每播放器独立的重建缓冲，统计位图内存时需加上 `getBufferByteCount()`。
+
+### 怎么选
+
+| 需求 | 建议起点 |
+| --- | --- |
+| 原来的 XML/PNG 直接接入，不增加构建工具 | Lazy |
+| 序列长，帧间可复用内容少 | Lazy |
+| 高频播放，希望减少反复解码，且图集能有效压缩内容 | Atlas |
+| 先尝试 Atlas，同时保留原始帧供加载失败回退 | Both 模式 |
+| 根据打包收益、内存、时长与绘制预算自动选择 | Auto 模式 |
+
+**Both 与 Auto 是资源选型模式，不是另外两种 Drawable。** Both 加载时优先 Atlas，图集不可用时回退 Lazy；Auto 在构建时确定最终表示，播放期间不切换播放器类型。
+
+## compiler 的作用
+
+**播放器负责播放，compiler 负责提前准备播放所需的资源。** 它是运行在开发机上的 Java 图片处理工具链，不是 Android 后台服务、注解处理器，也不负责把 Java/Kotlin 源码编译成字节码。
+
+```mermaid
+flowchart LR
+    A[原始 animation-list 和 PNG] --> L[设备端 Lazy 播放]
+    A --> C[构建时 compiler]
+    C --> P[图集 PNG 和二进制索引]
+    C --> X[生成的 animation-list 元数据]
+    P --> R[设备端 Atlas 播放]
+    X --> R
+```
+
+Lazy 可以完全不接 compiler。Atlas 需要在打包前生成资源，单独引入运行库 AAR 不会自动生成图集。引入 `xframe.gradle` 后，为 XML 选择 `atlas`、`both` 或 `auto`，即可自动编译并准备生成资源。
+
+虽然名字带 Atlas，**`AtlasAnimationDrawable.Preloader` 实际上是两种播放器共用的异步加载入口**。它通过 `LazyAnimationDrawableInflater` 读取 XML 元数据，再以 `XFrameDrawable` 返回 Lazy 或 Atlas；使用这个 Preloader 不代表一定会采用 Atlas。
 
 ## 运行示例
 
@@ -100,12 +164,14 @@ if (cached != null) {
 
 ## 模式选择
 
-| XML 属性值 | 打包内容 | 运行方式 |
-| --- | --- | --- |
-| 省略或 `lazy` | 原始 XML 和图片 | 按需解码，适合长序列或低频播放 |
-| `atlas` | 改写后的 XML、图集 PNG 和索引 | 按分区绘制，图集缺失或无法使用时返回 null |
-| `both` | 原始帧列表、图片及图集 | 优先 Atlas，失败后回退 Lazy，适合迁移验证 |
-| `auto` | 编译时选中的一套资源 | 根据编译报告检查选择原因 |
+| XML 属性值 | 运行时播放器 | 是否需要 compiler | 打包资源 / 选择方式 |
+| --- | --- | --- | --- |
+| 省略或 `lazy` | `LazyAnimationDrawable` | 不需要 | 原始 XML 和图片，运行时按需解码 |
+| `atlas` | `AtlasAnimationDrawable` | 需要 | 生成的 XML、图集 PNG 与索引；图集不可用时返回 null |
+| `both` | 优先 Atlas，加载失败回退 Lazy | 需要 | 同时保留原始帧列表/图片与图集资产 |
+| `auto` | 构建时确定为 Lazy 或 Atlas | 需要 | 打包选中的表示，通过 `auto.txt` 查看原因 |
+
+表中需要 compiler 的模式描述的是生成资源。未接构建脚本、也未另行生成图集元数据时，原始 XML 即使声明了 `atlas`、`both` 或 `auto`，加载时仍使用 Lazy。
 
 Auto 对每个动画独立判断，播放期间不动态切换。以下为 [Auto.java](compiler/Auto.java) 中的经验阈值。
 
@@ -118,6 +184,33 @@ Auto 对每个动画独立判断，播放期间不动态切换。以下为 [Auto
 
 ## 图集编译
 
+### compiler 具体生成什么
+
+构建流程以原始 XML 和 PNG 为输入：
+
+1. 读取帧顺序、时长、密度和单次播放设置，检查 PNG 输入。
+2. 裁剪透明边缘，拆分有效区域，寻找帧间可共享的内容。
+3. 去重相同像素块，加入过滤所需边距，排入单页图集。
+4. 输出图集 PNG 和 `.idx`：每帧记录区域映射与时长。重复像素共用存储，时间轴中的帧仍各自保留。
+5. 从图集数据逐帧重建，与规范化后的源像素比较；全透明像素会在编译时归一化。
+6. 生成带 `xframeAtlas` 元数据的 XML；Gradle 脚本准备生成资源，并在直接引用检查后移除符合条件的源帧副本。
+
+`.idx` 不是可有可无的附属文件：它描述某一帧使用图集中的哪些区域、画回原始画布的哪里、持续多久。只有 PNG，没有配套索引，Atlas 就不知道如何播放。原始 XML/PNG 仍是可编辑的输入，美术修改帧后重新编译即可。
+
+### 各工具的职责
+
+| 文件 | 职责 |
+| --- | --- |
+| [`Precompile.java`](compiler/Precompile.java) | 批处理入口：扫描启用编译的 XML，执行打包/Auto 选型，生成替换 XML 与报告 |
+| [`Pack.java`](compiler/Pack.java) | 可独立调用的打包入口：加载并检查源帧，准备帧信息，调用紧凑打包 |
+| [`Compact.java`](compiler/Compact.java) | 有效区域拆分、像素块去重、图集排布、紧凑 PNG/索引写入及逐帧还原验证 |
+| [`Shared.java`](compiler/Shared.java) | 查找相邻帧中像素完全一致的矩形，提出共享区域方案 |
+| [`Auto.java`](compiler/Auto.java) | 根据内存、打包收益、时长、绘制次数和包体增长预算，在构建时选择 Lazy 或 Atlas |
+| [`xframe.gradle`](xframe.gradle) | 将工具接入 Android 构建，准备生成资源/assets，检查源帧直接引用 |
+
+### 通过 Gradle 自动编译
+
+
 运行 `./gradlew :demo:stageXFrameResources`，检查 `demo/build/generated/xframe/`。
 
 | 输出 | 说明 |
@@ -128,6 +221,8 @@ Auto 对每个动画独立判断，播放期间不动态切换。以下为 [Auto
 | `res/` | 交给 Android 资源合并器的生成目录 |
 
 脚本在 Java、Kotlin 和 XML 中检查直接资源引用，无法可靠发现动态拼接、反射或其他模块中的引用。此类图片请保留 Both 或 Lazy。磁盘上的原始文件不会被修改。
+
+### 独立生成图集
 
 如需单独运行图集打包工具，在项目根目录使用 JDK 11 执行以下命令。
 
@@ -142,6 +237,8 @@ java -Djava.awt.headless=true -cp build/tool Pack demo/src/main/res/drawable/orb
 编译器会按透明区域分块，尝试复用相邻帧中像素完全一致的矩形。每帧都可独立绘制，跳帧无需重放前序帧。显式编译图集失败时，先检查 XML、帧时长是否为正数、PNG 尺寸是否一致。超过单页限制时可改用 Lazy 或拆成多个动画。
 
 ## 测试
+
+资源测试会在仓库之外创建临时消费者工程。运行前请将 `ANDROID_HOME` 指向 Android SDK 目录；仓库本机的 `local.properties` 不会复制到临时工程。
 
 ```sh
 ./gradlew :demo:lintDebug :xframe:lintDebug

@@ -2,9 +2,73 @@
 
 **English** · [简体中文](README.zh-CN.md) · [Demo](demo/src/main/java/io/github/soloong/xframe/demo/DemoActivity.java) · [License](#license)
 
-A small Android frame animation library for Java and Kotlin apps. Keep an Android `animation-list` as the source of truth. Decode frames as needed, or let a build-time compiler crop and pack PNGs into a single atlas. Both players expose the same timing API.
+An Android frame-animation library with two complementary optimizations: **LazyAnimationDrawable controls decoded-frame memory through on-demand loading; AtlasAnimationDrawable avoids per-frame PNG decoding by playing a precompiled atlas.** The host-side **compiler** builds that atlas and its frame index from your existing `animation-list` and PNGs. Both players share the same playback and timing API.
 
-[Run the demo](#run-the-demo) · [Integration](#integration) · [Playback](#playback) · [Choosing a mode](#choosing-a-mode) · [Compiler](#compiler) · [Testing](#testing)
+[Lazy vs Atlas](#lazy-vs-atlas-which-player-should-i-use) · [Compiler role](#where-the-compiler-fits) · [Run the demo](#run-the-demo) · [Integration](#integration) · [Playback](#playback) · [Choosing a mode](#choosing-a-mode) · [Compiler](#compiler) · [Testing](#testing)
+
+## Lazy vs Atlas: which player should I use?
+
+XFrameAnimation has **two runtime players** and **one build-time toolchain**:
+
+| Component | Input | Responsibility | Runs on |
+| --- | --- | --- | --- |
+| [`LazyAnimationDrawable`](xframe/src/main/java/io/github/soloong/xframe/animation/LazyAnimationDrawable.java) | Original `animation-list` and separate frame images | Decode frames as needed, prefetch the next frame, cache a limited working set and reuse bitmap storage | Android device |
+| [`AtlasAnimationDrawable`](xframe/src/main/java/io/github/soloong/xframe/animation/AtlasAnimationDrawable.java) | Compiled atlas PNG and matching `.idx` | Read frame timing and region coordinates, then draw frames from the decoded atlas | Android device |
+| [`compiler/`](compiler) | Original frame-list XML and PNGs | Crop, partition, deduplicate and pack pixels; generate the atlas, index and resource metadata | Build machine, before APK packaging |
+
+### LazyAnimationDrawable: limit memory while keeping original frames
+
+Use **Lazy** when you want to keep the original PNG sequence and avoid decoding the entire animation into memory upfront. It reads the frame list, decodes frames on the decode worker as needed, prefetches the next frame and retains a bounded cache plus reusable bitmap storage. The ordinary XML-loading path also prepares the first frame; `fromFixedSize()` can defer decoding until playback and request a target size.
+
+- **Main benefit:** decoded-frame memory follows a working set rather than the sum of every source frame.
+- **Best for:** long sequences, large frames, infrequent animations, sequences whose frames differ substantially, or simple integration without resource preprocessing.
+- **Tradeoff:** a cache miss still needs image decoding. Bitmap reuse reduces allocations but does not remove decoding work.
+- **Compiler required?** No. Add the runtime library, keep the original frame-list resources and load them through XFrame.
+
+The cache is not the player's entire memory footprint: also account for the displayed frame, in-flight decoding and reusable bitmaps. The compiler's five-frame estimate is an Auto-selection heuristic, not a fixed memory contract for Lazy.
+
+### AtlasAnimationDrawable: move pixel preparation into the build
+
+Use **Atlas** to avoid decoding a separate source PNG as playback advances. It loads a packed atlas bitmap and the matching binary index, then draws each frame using indexed regions. The index preserves original canvas size, region destinations, frame durations, density and one-shot behavior.
+
+This is more than placing complete frames side by side. The compiler removes transparent margins, partitions visible content, deduplicates identical tiles and can reuse pixel-identical rectangles across adjacent frames. Each output frame has its own complete region mapping, so drawing a frame does not require replaying previous frames.
+
+- **Main benefit:** replace per-frame image decoding with indexed atlas drawing; shared content can also reduce packed pixel area.
+- **Best for:** frequently replayed effects, sparse transparent animations, sequences with reusable static regions, and animations that fit within the atlas budgets.
+- **Tradeoff:** the decoded sheet remains resident while referenced, and a frame may require multiple region draws. Dense, highly varied or very long sequences can be a better fit for Lazy.
+- **Compiler required?** Yes: Atlas needs a generated PNG and its matching `.idx`. You can use the Gradle integration or generate the pair separately and package it in assets.
+
+Players created from the **same `Sheet`** share its bitmap and index while keeping independent clocks and callbacks. Some density-adjusted paths also allocate a per-player reconstruction buffer; include `getBufferByteCount()` when estimating total bitmap memory.
+
+### A practical starting point
+
+| Situation | Start with |
+| --- | --- |
+| Use existing XML/PNG frames with no build-time tool | Lazy |
+| Long sequence with little repeated content | Lazy |
+| Frequent playback where repeated decoding is costly and packing is effective | Atlas |
+| Try Atlas while retaining the original frames as a loading fallback | Both mode |
+| Let the build choose based on packing, memory, timing and draw budgets | Auto mode |
+
+**Both and Auto are resource-selection modes, not additional Drawable implementations.** Both loads Atlas first and falls back to Lazy if the atlas cannot be loaded. Auto chooses one representation during the build; it does not change player type during playback.
+
+## Where the compiler fits
+
+The **players optimize playback**, while the **compiler prepares resources before playback**. It is a host-side Java image-processing toolchain, not an Android runtime service, annotation processor or Java/Kotlin source compiler.
+
+```mermaid
+flowchart LR
+    A[Original animation-list and PNGs] --> L[Lazy player on device]
+    A --> C[Build-time compiler]
+    C --> P[Atlas PNG and binary index]
+    C --> X[Generated animation-list metadata]
+    P --> R[Atlas player on device]
+    X --> R
+```
+
+You can use Lazy without the compiler. To use Atlas, generate the assets before packaging; adding the runtime AAR alone does not produce an atlas. With `xframe.gradle`, opting an XML list into `atlas`, `both` or `auto` runs the compiler and stages the generated resources automatically.
+
+Despite its name, **`AtlasAnimationDrawable.Preloader` is the shared loading entry point for both players**. It delegates to `LazyAnimationDrawableInflater`, which inspects the XML metadata and returns a `LazyAnimationDrawable` or `AtlasAnimationDrawable` through `XFrameDrawable`. The class name of the preloader does not force Atlas playback.
 
 ## Run the demo
 
@@ -97,12 +161,14 @@ Here `preview` is a View and `loader` is an `AtlasAnimationDrawable.Preloader`. 
 
 ## Choosing a mode
 
-| XML value | Packaged resources | Behavior |
-| --- | --- | --- |
-| omitted or `lazy` | Original XML and images | Decode on demand. Useful for long or infrequent animations. |
-| `atlas` | Rewritten XML, atlas PNG and index | Read packed regions. A missing or unusable atlas returns null. |
-| `both` | Original items plus atlas and index | Try Atlas first, then fall back to Lazy. Useful during migration. |
-| `auto` | The representation chosen at build time | Inspect the report to see why each animation used Lazy or Atlas. |
+| XML value | Runtime player | Compiler needed | Packaged resources / selection |
+| --- | --- | --- | --- |
+| omitted or `lazy` | `LazyAnimationDrawable` | No | Original XML and images; decode on demand |
+| `atlas` | `AtlasAnimationDrawable` | Yes | Generated XML, atlas PNG and index; unusable atlas returns null |
+| `both` | Atlas first, Lazy as a loading fallback | Yes | Retain original items/images as well as atlas assets |
+| `auto` | Lazy or Atlas, chosen during the build | Yes | Package the selected representation; inspect `auto.txt` for the decision |
+
+These compiler-enabled rows describe the generated resources. Without the build script or separately generated atlas metadata, an original XML list still loads through Lazy, even if it declares `atlas`, `both` or `auto`.
 
 Auto evaluates each list independently. It does not switch players during playback. The thresholds in [Auto.java](compiler/Auto.java) are heuristics.
 
@@ -115,6 +181,33 @@ Auto evaluates each list independently. It does not switch players during playba
 
 ## Compiler
 
+### What the compiler generates
+
+The build pipeline starts from your original XML and PNG files:
+
+1. Read frame order, durations, density and one-shot settings; validate the PNG inputs.
+2. Remove transparent margins, split visible content and identify reusable regions across frames.
+3. Deduplicate identical tiles and pack them into a single atlas page with filtering padding.
+4. Write the atlas PNG and `.idx`: each frame records its region mappings and duration. Repeated pixels share storage without removing timeline entries.
+5. Reconstruct every frame from the packed data and compare it with the normalized source pixels; fully transparent pixels are normalized during compilation.
+6. Generate rewritten XML carrying `xframeAtlas`. The Gradle script stages resources and omits eligible original frame files after direct-reference checks.
+
+The `.idx` is essential: it tells the player which atlas rectangles belong to each frame, where to draw them on the original canvas and how long that frame lasts. A PNG alone is not a playable Atlas animation. Conversely, the original source XML/PNGs remain the editable inputs, so you can regenerate assets after a designer changes a frame.
+
+### Tool responsibilities
+
+| File | Responsibility |
+| --- | --- |
+| [`Precompile.java`](compiler/Precompile.java) | Batch entry point: scan opted-in XML lists, run packing/Auto selection and write replacement XML plus reports |
+| [`Pack.java`](compiler/Pack.java) | Standalone packing entry point; load and validate source frames, prepare frame metadata and invoke compact packing |
+| [`Compact.java`](compiler/Compact.java) | Split visible regions, deduplicate tiles, lay out a page, write compact PNG/index and verify reconstructed frames |
+| [`Shared.java`](compiler/Shared.java) | Find pixel-identical rectangles in adjacent frames and propose region reuse |
+| [`Auto.java`](compiler/Auto.java) | Choose Lazy or Atlas at build time using memory, packing, timing, draw and package-growth budgets |
+| [`xframe.gradle`](xframe.gradle) | Connect the host tools to the Android build, stage rewritten resources/assets and check direct frame references |
+
+### Automatic compilation with Gradle
+
+
 Run `./gradlew :demo:stageXFrameResources` and inspect `demo/build/generated/xframe/`.
 
 | Output | Contents |
@@ -125,6 +218,8 @@ Run `./gradlew :demo:stageXFrameResources` and inspect `demo/build/generated/xfr
 | `res/` | Staged resources for the Android merger |
 
 The staging task searches Java, Kotlin and XML for direct resource references. It cannot reliably detect resource names constructed at runtime, reflection or references in other modules. Use Both or Lazy for such frames. The original files on disk stay intact.
+
+### Standalone atlas generation
 
 To run the packer separately from Gradle, execute these commands from the repository root with JDK 11.
 
@@ -139,6 +234,8 @@ Copy `orbit_compact.png` and `orbit_compact.idx` together into `app/src/main/ass
 The compiler splits transparent areas and can reuse identical rectangles between adjacent frames. Each frame can be drawn independently. Malformed lists, non-positive durations and mismatched sizes can fail explicit atlas builds. Check the XML and source PNGs first. If a sequence exceeds one page, use Lazy or split the animation.
 
 ## Testing
+
+The resource test builds a temporary consumer outside this checkout. Set `ANDROID_HOME` to your Android SDK directory; the repository’s local `local.properties` is not copied into that temporary project.
 
 ```sh
 ./gradlew :demo:lintDebug :xframe:lintDebug
