@@ -6,13 +6,25 @@ An Android frame-animation library with two complementary optimizations: **LazyA
 
 [Lazy vs Atlas](#lazy-vs-atlas-which-player-should-i-use) · [Compiler role](#where-the-compiler-fits) · [Run the demo](#run-the-demo) · [Integration](#integration) · [Playback](#playback) · [Choosing a mode](#choosing-a-mode) · [Compiler](#compiler) · [Testing](#testing)
 
+## Android compatibility
+
+**The runtime library supports Android 4.4 / API 19 and later**, including both Lazy and Atlas playback.
+
+| Component | Requirement |
+| --- | --- |
+| `xframe` AAR / runtime library | Android 4.4 / API 19+ |
+| Demo APK | Android 7.0 / API 24+ |
+| Atlas compiler | Runs on the build machine with JDK 11; no device-side runtime dependency |
+
+The demo's minimum SDK is independent of the library's. Applications targeting Android 4.4 can integrate the AAR directly. For Android 4.4, use **v0.1.1 or later**; the initial v0.1.0 AAR was packaged with minSdk 24. XML loading uses the legacy inflation APIs on API 19–20 and themed APIs on API 21+.
+
 ## See it and try it
 
 ![Demo source animation: a sixteen-frame rotating trail](docs/images/orbit.gif)
 
 Source-animation preview: 16 frames at 60 ms each. Install the demo to switch between Lazy, Atlas, Both and Auto and inspect the selected player.
 
-**[Download demo APK](https://github.com/soloong/XFrameAnimation/releases/download/v0.1.0/xframe-demo-v0.1.0.apk)** · **[Download AAR](https://github.com/soloong/XFrameAnimation/releases/download/v0.1.0/xframe-v0.1.0.aar)** · [v0.1.0 release](https://github.com/soloong/XFrameAnimation/releases/tag/v0.1.0)
+**[Download demo APK](https://github.com/soloong/XFrameAnimation/releases/download/v0.1.1/xframe-demo-v0.1.1.apk)** · **[Download AAR](https://github.com/soloong/XFrameAnimation/releases/download/v0.1.1/xframe-v0.1.1.aar)** · [v0.1.1 release](https://github.com/soloong/XFrameAnimation/releases/tag/v0.1.1)
 
 The demo requires Android 7.0 / API 24 or later. Integration and source-build instructions follow below.
 

@@ -6,13 +6,25 @@
 
 [Lazy 与 Atlas](#lazy-与-atlas区别和用途) · [compiler 的作用](#compiler-的作用) · [运行示例](#运行示例) · [接入项目](#接入项目) · [加载与播放](#加载与播放) · [模式选择](#模式选择) · [图集编译](#图集编译) · [测试](#测试)
 
+## Android 版本兼容
+
+**运行库支持 Android 4.4 / API 19 及以上版本**，Lazy 和 Atlas 两种播放器均包含在兼容范围内。
+
+| 组件 | 版本要求 |
+| --- | --- |
+| `xframe` AAR / 运行库 | Android 4.4 / API 19+ |
+| Demo APK | Android 7.0 / API 24+ |
+| 图集 compiler | 在构建机上使用 JDK 11 运行，不增加设备端运行时依赖 |
+
+Demo 的最低版本独立于库本身。Android 4.4 项目可直接接入 AAR；请使用 **v0.1.1 及以上版本**，最初的 v0.1.0 AAR 打包时设置了 minSdk 24。XML 加载在 API 19–20 使用旧版接口，在 API 21+ 使用带 Theme 的接口。
+
 ## 先看效果，直接体验
 
 ![Demo 源素材预览：16帧旋转光点](docs/images/orbit.gif)
 
 Demo 源素材预览：16帧，每帧60毫秒。安装 Demo 可切换 Lazy、Atlas、Both、Auto，查看实际采用的播放器。
 
-**[下载 Demo APK](https://github.com/soloong/XFrameAnimation/releases/download/v0.1.0/xframe-demo-v0.1.0.apk)** · **[下载 AAR](https://github.com/soloong/XFrameAnimation/releases/download/v0.1.0/xframe-v0.1.0.aar)** · [v0.1.0 Release](https://github.com/soloong/XFrameAnimation/releases/tag/v0.1.0)
+**[下载 Demo APK](https://github.com/soloong/XFrameAnimation/releases/download/v0.1.1/xframe-demo-v0.1.1.apk)** · **[下载 AAR](https://github.com/soloong/XFrameAnimation/releases/download/v0.1.1/xframe-v0.1.1.aar)** · [v0.1.1 Release](https://github.com/soloong/XFrameAnimation/releases/tag/v0.1.1)
 
 Demo 要求 Android 7.0（API 24）及以上。接入方法见下方示例，也可直接从源码构建。
 

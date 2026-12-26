@@ -3,7 +3,7 @@ apply plugin: 'com.android.library'
 android {
     namespace 'io.github.soloong.xframe.animation'
     compileSdk 32
-    defaultConfig { minSdk 24 }
+    defaultConfig { minSdk 19 }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_1_8
         targetCompatibility JavaVersion.VERSION_1_8

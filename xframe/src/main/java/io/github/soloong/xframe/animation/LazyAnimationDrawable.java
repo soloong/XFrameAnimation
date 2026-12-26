@@ -652,7 +652,11 @@ public class LazyAnimationDrawable extends XFrameDrawable implements Runnable, H
 
     @Override
     public void inflate(@NonNull Resources r, @NonNull XmlPullParser parser, @NonNull AttributeSet attrs, @Nullable Resources.Theme theme) throws XmlPullParserException, IOException {
-        super.inflate(r, parser, attrs, theme);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+            super.inflate(r, parser, attrs, theme);
+        } else {
+            super.inflate(r, parser, attrs);
+        }
         inflateDrawable(r, parser, attrs, theme);
         inflateFirst();
     }

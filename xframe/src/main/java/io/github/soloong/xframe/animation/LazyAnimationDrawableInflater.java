@@ -5,6 +5,7 @@ import android.content.res.Resources;
 import android.content.res.TypedArray;
 import android.content.res.XmlResourceParser;
 import android.graphics.drawable.Drawable;
+import android.os.Build;
 import android.os.Looper;
 import android.text.TextUtils;
 import android.util.AttributeSet;
@@ -119,9 +120,15 @@ public class LazyAnimationDrawableInflater {
                 drawable = new LazyAnimationDrawable(r,looper);
             }
         } else {
-            return Drawable.createFromXmlInner(r, parser, attrs, theme);
+            return Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP
+                    ? Drawable.createFromXmlInner(r, parser, attrs, theme)
+                    : Drawable.createFromXmlInner(r, parser, attrs);
         }
-        drawable.inflate(r, parser, attrs, theme);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+            drawable.inflate(r, parser, attrs, theme);
+        } else {
+            drawable.inflate(r, parser, attrs);
+        }
         if (drawable instanceof LazyAnimationDrawable
                 && ((LazyAnimationDrawable) drawable).getFrameCount() == 0) return null;
         return drawable;

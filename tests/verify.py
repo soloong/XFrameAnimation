@@ -49,7 +49,7 @@ apply plugin: 'com.android.application'
 android {
     namespace 'org.example.fixture'
     compileSdk 32
-    defaultConfig { minSdk 24 }
+    defaultConfig { minSdk 19 }
 }
 dependencies { implementation project(':xframe') }
 apply from: rootProject.file('xframe.gradle')
