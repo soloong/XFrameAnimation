@@ -1,0 +1,13 @@
+<resources>
+    <string name="subtitle">同一段动画，四种加载方式</string>
+    <string name="play">播放</string>
+    <string name="stop">停止</string>
+    <string name="replay">重播</string>
+    <string name="loading">加载中…</string>
+    <string name="failed">动画加载失败</string>
+    <string name="stats">%1$s  ·  %2$d 帧  ·  %3$d 毫秒</string>
+    <string name="lazy">播放时按需解码独立图片。</string>
+    <string name="atlas">从一张图集中读取每帧的分区。</string>
+    <string name="both">优先读取图集，加载失败时回退到原始帧。</string>
+    <string name="auto">编译时根据装箱效果和内存开销选择播放器。</string>
+</resources>

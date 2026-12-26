@@ -1,0 +1,19 @@
+XFrameAnimation
+Maintained by soloong (时光少年)
+https://github.com/soloong/XFrameAnimation
+
+Original contributions are licensed under the MIT License in LICENSE.
+Existing third-party rights and notices are preserved.
+
+PreloadCache.java is derived from Android's LruCache.
+Copyright (C) 2011 The Android Open Source Project
+Copyright (C) 2017 me@avenwu.net
+Licensed under the Apache License, Version 2.0 (LICENSES/Apache-2.0.txt).
+The package, documentation and diagnostic formatting have been modified.
+
+AnimationBuilder.java and LazyAnimationDrawableInflater.java preserve their
+2017 class attribution to chaobin. Their package and documentation have
+changed. The inflater supports generated XFrame atlas metadata.
+
+Gradle Wrapper files are distributed under the Apache License, Version 2.0.
+See the wrapper script headers and LICENSES/Apache-2.0.txt.

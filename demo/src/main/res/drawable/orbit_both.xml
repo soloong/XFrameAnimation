@@ -1,0 +1,20 @@
+<animation-list xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:xframe="http://schemas.android.com/apk/res-auto"
+    android:oneshot="false" xframe:precompile="both">
+    <item android:drawable="@drawable/orbit_0" android:duration="60"/>
+    <item android:drawable="@drawable/orbit_1" android:duration="60"/>
+    <item android:drawable="@drawable/orbit_2" android:duration="60"/>
+    <item android:drawable="@drawable/orbit_3" android:duration="60"/>
+    <item android:drawable="@drawable/orbit_4" android:duration="60"/>
+    <item android:drawable="@drawable/orbit_5" android:duration="60"/>
+    <item android:drawable="@drawable/orbit_6" android:duration="60"/>
+    <item android:drawable="@drawable/orbit_7" android:duration="60"/>
+    <item android:drawable="@drawable/orbit_8" android:duration="60"/>
+    <item android:drawable="@drawable/orbit_9" android:duration="60"/>
+    <item android:drawable="@drawable/orbit_10" android:duration="60"/>
+    <item android:drawable="@drawable/orbit_11" android:duration="60"/>
+    <item android:drawable="@drawable/orbit_12" android:duration="60"/>
+    <item android:drawable="@drawable/orbit_13" android:duration="60"/>
+    <item android:drawable="@drawable/orbit_14" android:duration="60"/>
+    <item android:drawable="@drawable/orbit_15" android:duration="60"/>
+</animation-list>

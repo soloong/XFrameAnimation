@@ -1,0 +1,64 @@
+// AGP 7.2: give resource merging a generated main source tree. Never edit the source PNGs.
+def compilerDir = rootProject.file('compiler')
+def work = file("$buildDir/generated/xframe")
+def compiled = new File(work, 'compiled')
+def original = file('src/main/res')
+def staged = new File(work, 'res')
+def classes = new File(work, 'classes')
+
+def compileTool = tasks.register('compileXFrameTool', JavaCompile) {
+    source fileTree(compilerDir) { include '*.java' }
+    classpath = files()
+    destinationDirectory.set(classes)
+    sourceCompatibility = '1.8'
+    targetCompatibility = '1.8'
+    options.encoding = 'UTF-8'
+}
+
+def generate = tasks.register('precompileXFrame', JavaExec) {
+    dependsOn compileTool
+    classpath = files(classes)
+    mainClass.set('Precompile')
+    systemProperty 'java.awt.headless', 'true'
+    args original.absolutePath, compiled.absolutePath
+    inputs.files fileTree(original) { include 'drawable*/*.xml', 'drawable*/*.png' }
+    outputs.dir compiled
+    doFirst { project.delete(compiled) }
+}
+
+def references = files(android.sourceSets.collectMany { set ->
+    set.java.srcDirs + set.res.srcDirs + [set.manifest.srcFile]
+}).asFileTree.matching { include '**/*.java', '**/*.kt', '**/*.xml' }
+
+def stage = tasks.register('stageXFrameResources') {
+    dependsOn generate
+    inputs.dir original
+    inputs.dir compiled
+    inputs.files references
+    outputs.dir staged
+    doLast {
+        def replacements = new File(compiled, 'res')
+        def remove = new File(compiled, 'candidates.txt').readLines('UTF-8') as Set
+        def names = remove.collectEntries { path -> [(new File(path).name - '.png'): path] }
+        // Shared frames must remain available to ordinary XML and R.drawable callers.
+        references.each { src ->
+            if (!remove || !src.isFile()) return
+            def path = original.toPath().relativize(src.toPath()).toString()
+            def replacement = src.toPath().startsWith(original.toPath()) ? new File(replacements, path) : null
+            def text = (replacement?.isFile() ? replacement : src).getText('UTF-8')
+            def refs = text =~ /(?:@(?:[\w.]+:)?drawable\/|R\.drawable\.)(\w+)/
+            while (refs.find()) remove.remove(names[refs.group(1)])
+        }
+        project.sync {
+            into staged
+            from(original) {
+                exclude { entry -> remove.contains(entry.path) || new File(replacements, entry.path).isFile() }
+            }
+            from replacements
+        }
+        logger.lifecycle("XFrame: omitted ${remove.size()} source frames")
+    }
+}
+android.sourceSets.main.res.setSrcDirs([staged])
+android.sourceSets.main.assets.srcDir(new File(compiled, 'assets'))
+tasks.named('preBuild').configure { dependsOn stage }

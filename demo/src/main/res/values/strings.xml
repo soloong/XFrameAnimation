@@ -1,0 +1,18 @@
+<resources>
+    <string name="subtitle">One animation, four loading modes</string>
+    <string name="play">Play</string>
+    <string name="stop">Stop</string>
+    <string name="replay">Replay</string>
+    <string name="loading">Loading…</string>
+    <string name="failed">Could not load this animation</string>
+    <string name="stats">%1$s  ·  Frames: %2$d  ·  %3$d ms</string>
+    <string name="lazy">Decode individual images on demand.</string>
+    <string name="atlas">Read packed regions from a single texture.</string>
+    <string name="both">Prefer the atlas and fall back to individual images.</string>
+    <string name="auto">The build chooses a player based on packing and memory costs.</string>
+    <string name="app_name" translatable="false">XFrameAnimation</string>
+    <string name="mode_lazy" translatable="false">Lazy</string>
+    <string name="mode_atlas" translatable="false">Atlas</string>
+    <string name="mode_both" translatable="false">Both</string>
+    <string name="mode_auto" translatable="false">Auto</string>
+</resources>

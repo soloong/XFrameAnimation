@@ -1,0 +1,10 @@
+<resources>
+    <attr name="precompile">
+        <enum name="lazy" value="0" />
+        <enum name="atlas" value="1" />
+        <enum name="both" value="2" />
+        <enum name="auto" value="3" />
+    </attr>
+    <!-- Only the build tool writes the asset path. -->
+    <attr name="xframeAtlas" format="string" />
+</resources>
