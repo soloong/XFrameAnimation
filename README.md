@@ -1,6 +1,6 @@
 # XFrameAnimation
 
-**English** · [简体中文](README.zh-CN.md) · [Demo](demo/src/main/java/io/github/soloong/xframe/demo/DemoActivity.java) · [License](#license)
+**English** · [简体中文](README.zh-CN.md) · [Demo](demo/src/main/java/io/github/soloong/xframe/demo/DemoActivity.java) · [License](#license) · [Maven Central · 0.1.1](https://central.sonatype.com/artifact/io.github.soloong/xframe/0.1.1)
 
 An Android frame-animation library with two complementary optimizations: **LazyAnimationDrawable controls decoded-frame memory through on-demand loading; AtlasAnimationDrawable avoids per-frame PNG decoding by playing a precompiled atlas.** The host-side **compiler** builds that atlas and its frame index from your existing `animation-list` and PNGs. Both players share the same playback and timing API.
 
@@ -127,6 +127,31 @@ The demo keeps all four lists in one APK for comparison. Lazy and Both reference
 
 ## Integration
 
+### Maven Central
+
+The `xframe` 0.1.1 runtime includes the Lazy and Atlas players and supports API 19+. Enable AndroidX. Check that `settings.gradle.kts` includes both repositories, then add the dependency to your app module.
+
+```kotlin
+// settings.gradle.kts
+dependencyResolutionManagement {
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
+```
+
+```kotlin
+// app/build.gradle.kts
+dependencies {
+    implementation("io.github.soloong:xframe:0.1.1")
+}
+```
+
+The dependency is sufficient for playing existing frames or precompiled atlases. To generate atlases during the build, also include [compiler](compiler) and [xframe.gradle](xframe.gradle).
+
+### Local module or AAR alternatives
+
 | Path | Purpose |
 | --- | --- |
 | [xframe](xframe) | Android library, XML attributes, players, preload queue and bitmap cache |
@@ -147,7 +172,9 @@ dependencies {
 }
 ```
 
-For automatic compilation, also copy `compiler/` and `xframe.gradle` to the root and apply the script **after** configuring the Android application module.
+### Optional atlas compilation
+
+For automatic compilation, copy `compiler/` and `xframe.gradle` to the root and apply the script **after** configuring the Android application module.
 
 ```groovy
 apply from: rootProject.file('xframe.gradle')

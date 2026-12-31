@@ -1,6 +1,6 @@
 # XFrameAnimation
 
-[English](README.md) · **简体中文** · [示例应用](demo/src/main/java/io/github/soloong/xframe/demo/DemoActivity.java) · [许可](#许可)
+[English](README.md) · **简体中文** · [示例应用](demo/src/main/java/io/github/soloong/xframe/demo/DemoActivity.java) · [许可](#许可) · [Maven Central · 0.1.1](https://central.sonatype.com/artifact/io.github.soloong/xframe/0.1.1)
 
 一个面向 Java 和 Kotlin 项目的 Android 序列帧动画库，提供两种互补的优化方式：**LazyAnimationDrawable 通过按需加载控制帧位图内存；AtlasAnimationDrawable 通过播放预编译图集，减少逐帧 PNG 解码。** **compiler** 则在构建机上把原始 `animation-list` 和 PNG 编译成图集及帧索引。两种播放器共用播放与时间接口。
 
@@ -130,6 +130,31 @@ Windows 使用 `gradlew.bat`。只有最后两条命令需要连接设备。构�
 
 ## 接入项目
 
+### Maven Central
+
+`xframe` 0.1.1 支持 API 19 起的设备，包含 Lazy 和 Atlas 两种播放器。请启用 AndroidX。确认 `settings.gradle.kts` 的依赖仓库包含 `google()` 和 `mavenCentral()`，再将依赖添加到应用模块。
+
+```kotlin
+// settings.gradle.kts
+dependencyResolutionManagement {
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
+```
+
+```kotlin
+// app/build.gradle.kts
+dependencies {
+    implementation("io.github.soloong:xframe:0.1.1")
+}
+```
+
+直接播放已有帧或预编译图集只需上面的依赖。如需在构建时生成图集，请另外引入 [compiler](compiler) 和 [xframe.gradle](xframe.gradle)。
+
+### 本地模块或 AAR 接入
+
 | 路径 | 用途 |
 | --- | --- |
 | [xframe](xframe) | Android 运行库、XML 属性、播放器、预加载队列和位图缓存 |
@@ -150,7 +175,9 @@ dependencies {
 }
 ```
 
-如需自动编译图集，再将 `compiler/` 和 `xframe.gradle` 复制到项目根目录，在应用模块的 Android 配置之后引入脚本。
+### 可选的图集编译步骤
+
+如需自动编译图集，将 `compiler/` 和 `xframe.gradle` 复制到项目根目录，在应用模块的 Android 配置之后引入脚本。
 
 ```groovy
 apply from: rootProject.file('xframe.gradle')
