@@ -2,7 +2,7 @@
 
 [English](README.md) · **简体中文** · [示例应用](demo/src/main/java/io/github/soloong/xframe/demo/DemoActivity.java) · [许可](#许可) · [Maven Central · 0.1.1](https://central.sonatype.com/artifact/io.github.soloong/xframe/0.1.1)
 
-一个面向 Java 和 Kotlin 项目的 Android 序列帧动画库，提供两种互补的优化方式：**LazyAnimationDrawable 通过按需加载控制帧位图内存；AtlasAnimationDrawable 通过播放预编译图集，减少逐帧 PNG 解码。** **compiler** 则在构建机上把原始 `animation-list` 和 PNG 编译成图集及帧索引。两种播放器共用播放与时间接口。
+**播放 PNG 序列帧动画，不必把每一帧都解码后留在内存里。** 保留 Android 原有的 `animation-list`，优先用 **Lazy** 按需解码。动画反复播放、可复用像素多时，可以用 **Atlas** 让多个播放器共享一张图集。
 
 [Lazy 与 Atlas](#lazy-与-atlas区别和用途) · [compiler 的作用](#compiler-的作用) · [运行示例](#运行示例) · [接入项目](#接入项目) · [加载与播放](#加载与播放) · [模式选择](#模式选择) · [图集编译](#图集编译) · [测试](#测试)
 
@@ -28,14 +28,19 @@ Demo 源素材预览：16帧，每帧60毫秒。安装 Demo 可切换 Lazy、Atl
 
 Demo 要求 Android 7.0（API 24）及以上。接入方法见下方示例，也可直接从源码构建。
 
-## 这个库解决什么问题
+## 为什么值得用更多 CPU 换更低的内存占用？
 
-当美术已经交付一组 PNG 序列帧时，可以继续使用熟悉的 `animation-list`，按业务需要选择优化方式：
+动画还没开始，页面就可能先卡一下。冷加载时，系统 `AnimationDrawable` 在解析帧列表的过程中可能需要逐张加载并解码 PNG。如果这一步在主线程执行，就会挤占布局、输入响应和绘制的时间。下方 orbit 测试中，仅同步创建系统 Drawable 就用了 **13.71 ms**，而 60 Hz 屏幕每次刷新留给整个界面的时间约为 **16.7 ms**。这个对比说明了卡顿风险，测试本身没有统计屏幕掉帧。
 
-- **帧多、图片大，想控制内存：** Lazy 按需解码，预读并复用 Bitmap，不必把全部帧一次性常驻。
-- **动画频繁播放，想减少反复解码：** Atlas 在播放前准备图集，运行时根据索引绘制区域。
-- **素材透明区域多、重复内容多：** compiler 在构建阶段裁剪、分区和共享像素，减少打包像素。
-- **不同动画适合不同策略：** Auto 综合图集大小、解码压力、内存和绘制次数决定采用 Lazy 还是 Atlas。
+把加载移到后台能缓解主线程阻塞，但还要考虑**同时有多少帧留在内存里**。按原尺寸解码为 ARGB_8888，一张 512×512 的图片占 1 MiB，60 张不同的帧就是 **60 MiB**。同一页面同时加载三套不同动画，光像素就可能占 **180 MiB**，还没算页面其他图片和临时分配。即使 PNG 文件很小，也可能耗尽可用内存，引发 `OutOfMemoryError`。这些数字是[解码后的位图内存估算](https://developer.android.com/topic/performance/graphics/load-bitmap)。
+
+**Lazy 把部分解码工作分散到播放期间，给页面的其他资源留出内存。** 它在后台预读后续帧，旧帧退出缓存后还能复用位图存储。在 orbit 测试中，同样每秒换帧 15 次，Lazy 每秒多用 **20.6 ms 的进程 CPU 时间**，换来 **1,958 KiB（约 58%）的 PSS 增量降幅**。当设备内存紧张、后台解码又能跟上播放节奏时，这笔交换很划算。解码过慢或并发动画过多时，仍可能出现换帧延迟，功耗也可能上升。
+
+### Lazy 可以替代 AnimationDrawable 吗？
+
+如果你的用法是把 PNG `animation-list` 显示到 View 上，用 `start()`、`stop()` 控制播放，按 XML 配置每帧时长、单次或循环播放，**Lazy 可以完整覆盖这类需求**。保留 XML 和 PNG，无需设置 `xframe:precompile`，也无需接入 compiler。改用 [XFrame 预加载器](#加载与播放)加载，把返回的 Drawable 绑定到 View，用 `XFrameDrawable` 或 `Animatable` 控制播放。如果布局的 `android:src` 或 `android:background` 直接引用了帧列表，记得移除引用，避免系统先把整套动画加载一遍。
+
+普通 Lazy XML 加载会在调用线程同步准备首帧。使用预加载器可以把这一步也移出主线程。Lazy 是独立类型，依赖 `AnimationDrawable` 强转、通过 `addFrame()` 动态添加任意 Drawable、使用矢量图或状态选择器作帧的代码需要另外适配。对于加载很快、占用很小的动画，继续使用系统播放器也很合适。
 
 ### 一个可复现的编译结果
 
@@ -53,7 +58,9 @@ Demo 要求 Android 7.0（API 24）及以上。接入方法见下方示例，也
 | `LazyAnimationDrawable` | 4.06 | 15.00 | 106.0 | 1,406 (1,318–1,490) |
 | `AtlasAnimationDrawable` | 3.81 | 16.60 | 153.6 | 1,400 (1,383–1,437) |
 
-用进程 CPU 用时除以换帧次数，每次换帧平均约为 **系统 5.69 ms、Lazy 7.07 ms、Atlas 9.25 ms**。系统复用预加载的帧，Lazy 在播放时解码，Atlas 每帧绘制多个区域，后两者都可能增加开销。SwiftShader 也使用 CPU，真机 GPU 渲染时的差距仍需实测。
+**这组素材的内存占用为系统 > Lazy ≈ Atlas。** 系统播放器持有已解码的各帧。Lazy 保留当前播放所需的一组帧和复用缓冲。Atlas 裁掉透明边缘、共享重复区域，orbit 图集本身解码后约占 449 KiB，进程还有其他开销。Lazy 和 Atlas 的 PSS 中位数只差 6 KiB，三轮范围也有重叠。换成画面密集、重复区域少的素材，一整张图集可能比 Lazy 同时保留的帧更占内存。
+
+**这组素材的播放 CPU 用时为系统 < Lazy < Atlas。** 系统提前完成的解码不计入播放阶段，换帧时只需选中现成的帧并绘制一张位图。Lazy 每帧也画一张位图，但还要预读、管理缓存，在未命中时解码。Atlas 省去了逐帧 PNG 解码，这组素材却平均每帧要绘制 10 个区域，实际换帧也更频繁。按每次换帧折算，三者分别用了 **5.69、7.07、9.25 ms** 的进程 CPU 时间。这是多个线程的合计，SwiftShader 软件渲染也会使用 CPU。仅凭这组数据无法确定每次绘制的成本，也无法推断真机 GPU 上的排序。
 
 **测试环境**　API 31 ARM64 模拟器，SwiftShader 渲染，Debug 版 Demo。一个 256×256 像素的 ImageView 循环播放同一组 16 帧 orbit 素材，每帧 60 ms。系统播放器和 Lazy 读取原始帧列表，Atlas 使用对应的编译产物。共测三轮，每轮轮换顺序，每次启动新进程，各列取中位数。
 
@@ -110,9 +117,11 @@ XFrameAnimation 包含 **两种运行时播放器** 和 **一套构建时工具*
 
 | 需求 | 建议起点 |
 | --- | --- |
-| 原来的 XML/PNG 直接接入，不增加构建工具 | Lazy |
+| 小动画，加载快、内存充裕、播放次数少 | 系统 AnimationDrawable |
+| 保留原来的 XML/PNG、同屏多种不同特效，或不想增加构建工具 | Lazy |
 | 序列长，帧间可复用内容少 | Lazy |
-| 高频播放，希望减少反复解码，且图集能有效压缩内容 | Atlas |
+| 高频循环，透明或重复区域多，打包后每帧绘制区域少 | Atlas |
+| 多个 View 各自播放同一种紧凑特效 | 用同一个 `Sheet` 创建多个 Atlas 播放器 |
 | 先尝试 Atlas，同时保留原始帧供加载失败回退 | Both 模式 |
 | 根据打包收益、内存、时长与绘制预算自动选择 | Auto 模式 |
 

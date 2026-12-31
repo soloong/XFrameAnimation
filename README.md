@@ -2,7 +2,7 @@
 
 **English** · [简体中文](README.zh-CN.md) · [Demo](demo/src/main/java/io/github/soloong/xframe/demo/DemoActivity.java) · [License](#license) · [Maven Central · 0.1.1](https://central.sonatype.com/artifact/io.github.soloong/xframe/0.1.1)
 
-An Android frame-animation library with two complementary optimizations: **LazyAnimationDrawable controls decoded-frame memory through on-demand loading; AtlasAnimationDrawable avoids per-frame PNG decoding by playing a precompiled atlas.** The host-side **compiler** builds that atlas and its frame index from your existing `animation-list` and PNGs. Both players share the same playback and timing API.
+**Play PNG frame animations without keeping every decoded frame in memory.** Keep your Android `animation-list` and start with **Lazy** for on-demand decoding. Choose **Atlas** when repeated playback justifies packing reusable pixels into a shared sheet.
 
 [Lazy vs Atlas](#lazy-vs-atlas-which-player-should-i-use) · [Compiler role](#where-the-compiler-fits) · [Run the demo](#run-the-demo) · [Integration](#integration) · [Playback](#playback) · [Choosing a mode](#choosing-a-mode) · [Compiler](#compiler) · [Testing](#testing)
 
@@ -28,14 +28,19 @@ Source-animation preview: 16 frames at 60 ms each. Install the demo to switch be
 
 The demo requires Android 7.0 / API 24 or later. Integration and source-build instructions follow below.
 
-## What problem does it solve?
+## Why spend more CPU to use less memory?
 
-When your designers already deliver PNG frame sequences, keep the familiar `animation-list` workflow and choose the optimization that fits each animation:
+A screen can stutter before an animation even starts. On a cold load, Android's `AnimationDrawable` can resolve and decode the PNG frames while inflating the list. When this happens on the main thread, the work competes with layout, input and drawing. In the orbit test below, synchronous creation took **13.71 ms** on the emulator. A 60 Hz display gives the entire UI about **16.7 ms** per refresh. This illustrates the risk, though the test did not measure missed display frames.
 
-- **Many large frames, constrained memory:** Lazy decodes on demand, prefetches and reuses bitmap storage rather than retaining every frame upfront.
-- **Frequent playback, repeated decoding:** Atlas prepares a sheet before playback and draws indexed regions at runtime.
-- **Transparent space and repeated content:** the build-time compiler crops, partitions and shares pixels to reduce packed pixel area.
-- **Different animations, different tradeoffs:** Auto considers sheet size, decode pressure, memory and draw calls to select Lazy or Atlas.
+Moving loading to a worker helps responsiveness. **How many decoded frames stay alive** is a separate decision. At 512×512 in ARGB_8888, each distinct full-size frame needs 1 MiB of pixels. Sixty frames need **60 MiB**. Three different sequences loaded together could hold **180 MiB** before other screen content or temporary allocations. Even small PNG files can exhaust the available memory and cause an `OutOfMemoryError`. These are [decoded bitmap estimates](https://developer.android.com/topic/performance/graphics/load-bitmap) at source resolution.
+
+**Lazy trades some playback CPU for room to load the rest of the screen.** It prefetches frames on a worker and reuses bitmap storage as old frames leave the cache. For orbit, Lazy used **20.6 more process CPU ms per second** than the system player while reducing the PSS increase by **1,958 KiB (58%)** at the same 15 frame changes/s. That trade is useful when memory is tight and decoding can keep up. Slow decodes or many concurrent players can still delay frames and increase power use.
+
+### Can Lazy replace AnimationDrawable?
+
+For a PNG `animation-list` shown in a View with `start()`, `stop()`, per-frame durations and one-shot or looping playback, **yes**. Keep the XML and PNGs, omit `xframe:precompile`, and load through [the XFrame preloader](#playback). Attach the returned drawable to the View and use `XFrameDrawable` or `Animatable` for playback. No compiler is required. Remove any direct reference to the list in `android:src` or `android:background` so the platform does not inflate it first.
+
+The ordinary synchronous Lazy inflater prepares the first frame on its caller. Use the preloader to keep that work off the main thread. Lazy is a separate class. Code that casts to `AnimationDrawable`, adds arbitrary drawables via `addFrame()` or uses vector or selector frames needs a different migration. For tiny animations that already fit comfortably, the platform player is a reasonable choice.
 
 ### A reproducible compiler result
 
@@ -53,7 +58,9 @@ Both XFrame players used less additional process memory than the system player o
 | `LazyAnimationDrawable` | 4.06 | 15.00 | 106.0 | 1,406 (1,318–1,490) |
 | `AtlasAnimationDrawable` | 3.81 | 16.60 | 153.6 | 1,400 (1,383–1,437) |
 
-Dividing process CPU time by frame changes gives **5.69 ms (system), 7.07 ms (Lazy), 9.25 ms (Atlas)** per change. The system reuses preloaded frames. Lazy decodes during playback, and Atlas draws multiple regions. These are plausible sources of overhead. SwiftShader also runs on the CPU, so these ratios do not predict hardware GPU performance.
+**Memory on orbit — system > Lazy ≈ Atlas.** The system player holds the decoded frames. Lazy holds a working set plus reusable buffers. Atlas crops transparent margins and shares repeated regions, so its decoded sheet occupies about 449 KiB before other process costs. The two XFrame PSS medians differ by just 6 KiB and their ranges overlap. A dense sheet can exceed Lazy's working set.
+
+**Playback CPU on orbit — system < Lazy < Atlas.** The system player selects a ready frame and draws one bitmap. Its upfront decode cost falls outside this playback window. Lazy also draws one bitmap but pays for cache misses, prefetching and decoding. Atlas avoids per-frame PNG decoding but draws ten regions per frame on average and advances more often. Process CPU per observed change was **5.69 / 7.07 / 9.25 ms**, respectively. This includes work across threads. SwiftShader uses CPU resources, and the test cannot isolate the cost of each draw or predict the ranking on a hardware GPU.
 
 **Setup.** API 31 ARM64 emulator, SwiftShader, debug demo, one 256×256 px ImageView, the same 16 orbit frames at 60 ms each. System and Lazy read the original list. Atlas used its compiled equivalent. Each cell is the median of three fresh processes per player, rotating the order each round.
 
@@ -110,9 +117,11 @@ Players created from the **same `Sheet`** share its bitmap and index while keepi
 
 | Situation | Start with |
 | --- | --- |
-| Use existing XML/PNG frames with no build-time tool | Lazy |
+| Small, rarely used animation with ample memory and fast loading | Platform AnimationDrawable |
+| Existing PNG lists, multiple distinct effects on one screen, or no build-time tool | Lazy |
 | Long sequence with little repeated content | Lazy |
-| Frequent playback where repeated decoding is costly and packing is effective | Atlas |
+| Frequent loops with sparse or repeated content and few regions per frame | Atlas |
+| Multiple views playing the same compact effect on independent clocks | Atlas players from one shared `Sheet` |
 | Try Atlas while retaining the original frames as a loading fallback | Both mode |
 | Let the build choose based on packing, memory, timing and draw budgets | Auto mode |
 
