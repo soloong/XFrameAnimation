@@ -53,6 +53,8 @@ Both XFrame players used less additional process memory than the system player o
 | `LazyAnimationDrawable` | 4.06 | 15.00 | 106.0 | 1,406 (1,318–1,490) |
 | `AtlasAnimationDrawable` | 3.81 | 16.60 | 153.6 | 1,400 (1,383–1,437) |
 
+Dividing process CPU time by frame changes gives **5.69 ms (system), 7.07 ms (Lazy), 9.25 ms (Atlas)** per change. The system reuses preloaded frames. Lazy decodes during playback, and Atlas draws multiple regions. These are plausible sources of overhead. SwiftShader also runs on the CPU, so these ratios do not predict hardware GPU performance.
+
 **Setup.** API 31 ARM64 emulator, SwiftShader, debug demo, one 256×256 px ImageView, the same 16 orbit frames at 60 ms each. System and Lazy read the original list. Atlas used its compiled equivalent. Each cell is the median of three fresh processes per player, rotating the order each round.
 
 **Reading the numbers.** Load times cover synchronous drawable creation only. Lazy defers decoding, so this does not measure time to first display. After 2 s of warm-up, the test counts changes in frame index during ImageView draws and measures process CPU time over 5 s. Display FPS and GPU time are outside the measurement. PSS is sampled at the end of playback relative to the empty view before loading. It includes shared memory proportionally and can fluctuate across runs.
