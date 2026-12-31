@@ -14,7 +14,7 @@
 | --- | --- |
 | `xframe` AAR / 运行库 | Android 4.4 / API 19+ |
 | Demo APK | Android 7.0 / API 24+ |
-| 图集 compiler | 在构建机上使用 JDK 11 运行，不增加设备端运行时依赖 |
+| 图集 compiler | 独立运行需要 JDK 8+，Demo 的 Gradle 使用 JDK 11 |
 
 Demo 的最低版本独立于库本身。Android 4.4 项目可直接接入 AAR；请使用 **v0.1.1 及以上版本**，最初的 v0.1.0 AAR 打包时设置了 minSdk 24。XML 加载在 API 19–20 使用旧版接口，在 API 21+ 使用带 Theme 的接口。
 
@@ -39,9 +39,36 @@ Demo 要求 Android 7.0（API 24）及以上。接入方法见下方示例，也
 
 ### 一个可复现的编译结果
 
-同一组16张256×256 PNG，原文件合计 **41,593字节**；compiler 生成的图集 PNG 与索引合计 **19,153字节**，编码文件体积减少 **54.0%**。
+同一组16张256×256 PNG，原文件合计 **41,593字节**；使用 JDK 11 生成的图集 PNG 与索引合计 **19,153字节**，编码文件体积减少 **54.0%**。
 
 这组素材的 Atlas 每帧平均需要绘制10个区域，超出 Auto 的绘制预算，因此 Auto 选择 Lazy。它说明 compiler 同时考虑打包收益与播放成本。[原始数据、报告和复现命令](docs/compiler-example.md)。这里比较的是源 PNG 与图集/索引文件，不是整个 APK 的缩减比例。
+
+### Android 12 模拟器播放实测
+
+这组素材上，Lazy 和 Atlas 的进程内存增量都低于系统播放器。Atlas 最接近每秒切换 16.67 帧的目标，CPU 开销也最高。orbit 图集平均每帧要绘制 10 个区域，建议用自己的素材在目标设备上复测后再选播放器。
+
+| 播放器 | 加载耗时（ms） | 每秒切换帧数 | CPU（ms/s） | PSS 增量（KiB，括号内为范围） |
+| --- | ---: | ---: | ---: | ---: |
+| `AnimationDrawable` | 13.71 | 15.00 | 85.4 | 3,364 (3,323–3,368) |
+| `LazyAnimationDrawable` | 4.06 | 15.00 | 106.0 | 1,406 (1,318–1,490) |
+| `AtlasAnimationDrawable` | 3.81 | 16.60 | 153.6 | 1,400 (1,383–1,437) |
+
+**测试环境**　API 31 ARM64 模拟器，SwiftShader 渲染，Debug 版 Demo。一个 256×256 像素的 ImageView 循环播放同一组 16 帧 orbit 素材，每帧 60 ms。系统播放器和 Lazy 读取原始帧列表，Atlas 使用对应的编译产物。共测三轮，每轮轮换顺序，每次启动新进程，各列取中位数。
+
+**指标说明**　加载耗时只统计同步创建 Drawable 的时间。Lazy 会推迟解码，因此这项数据无法反映首帧上屏时间。预热 2 秒后，在 5 秒内统计 ImageView 绘制时帧索引变化的次数和进程 CPU 用时，不含屏幕实际刷新率和 GPU 耗时。PSS 增量取播放采样结束时与加载前空视图的进程 PSS 之差，包含按比例分摊的共享内存，多次测量会有波动。
+
+<details>
+<summary>用 JDK 11、adb 和 Python 3 复测</summary>
+
+保持设备解锁，将 SERIAL 换成 `adb devices` 中的设备序列号。[测试脚本](scripts/benchmark.py) 会在每次采样前强制停止 Demo，并输出每轮数据和中位数。
+
+```sh
+./gradlew :demo:assembleDebug
+adb -s SERIAL install -r demo/build/outputs/apk/debug/demo-debug.apk
+python3 scripts/benchmark.py SERIAL
+```
+
+</details>
 
 ## Lazy 与 Atlas：区别和用途
 
@@ -288,7 +315,7 @@ Auto 对每个动画独立判断，播放期间不动态切换。以下为 [Auto
 
 ### 独立生成图集
 
-如需单独运行图集打包工具，在项目根目录使用 JDK 11 执行以下命令。
+独立运行图集打包工具需要 **JDK 8+**。在项目根目录执行以下命令。用 JDK 8 和 11 打包 orbit 示例时，索引文件和解码后的像素完全一致，PNG 文件大小可能随 JDK 版本变化。
 
 ```sh
 mkdir -p build/tool

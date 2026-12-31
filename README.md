@@ -14,7 +14,7 @@ An Android frame-animation library with two complementary optimizations: **LazyA
 | --- | --- |
 | `xframe` AAR / runtime library | Android 4.4 / API 19+ |
 | Demo APK | Android 7.0 / API 24+ |
-| Atlas compiler | Runs on the build machine with JDK 11; no device-side runtime dependency |
+| Atlas compiler | Standalone compiler requires JDK 8+ on the build machine. The demo uses JDK 11 for Gradle. |
 
 The demo's minimum SDK is independent of the library's. Applications targeting Android 4.4 can integrate the AAR directly. For Android 4.4, use **v0.1.1 or later**; the initial v0.1.0 AAR was packaged with minSdk 24. XML loading uses the legacy inflation APIs on API 19–20 and themed APIs on API 21+.
 
@@ -39,9 +39,36 @@ When your designers already deliver PNG frame sequences, keep the familiar `anim
 
 ### A reproducible compiler result
 
-For the same sixteen 256×256 PNG frames, original files total **41,593 bytes**. The generated atlas PNG and index total **19,153 bytes**, a **54.0% reduction in encoded file size**.
+For the same sixteen 256×256 PNG frames, original files total **41,593 bytes**. With JDK 11, the generated atlas PNG and index total **19,153 bytes**, a **54.0% reduction in encoded file size**.
 
 This atlas needs ten region draws per frame on average, above Auto's draw budget, so Auto selects Lazy. The decision accounts for playback costs as well as packing savings. [Raw figures, report and reproduction commands](docs/compiler-example.md). This compares source PNGs with atlas/index files, not the complete APK size.
+
+### Playback on an Android 12 emulator
+
+Both XFrame players used less additional process memory than the system player on this sample. Atlas came closest to the target of 16.67 frame changes/s and used the most CPU. The orbit atlas draws ten regions per frame on average, so try your own artwork on a target device before choosing a player.
+
+| Player | Load (ms) | Frame changes/s | CPU (ms/s) | PSS increase in KiB (range) |
+| --- | ---: | ---: | ---: | ---: |
+| `AnimationDrawable` | 13.71 | 15.00 | 85.4 | 3,364 (3,323–3,368) |
+| `LazyAnimationDrawable` | 4.06 | 15.00 | 106.0 | 1,406 (1,318–1,490) |
+| `AtlasAnimationDrawable` | 3.81 | 16.60 | 153.6 | 1,400 (1,383–1,437) |
+
+**Setup.** API 31 ARM64 emulator, SwiftShader, debug demo, one 256×256 px ImageView, the same 16 orbit frames at 60 ms each. System and Lazy read the original list. Atlas used its compiled equivalent. Each cell is the median of three fresh processes per player, rotating the order each round.
+
+**Reading the numbers.** Load times cover synchronous drawable creation only. Lazy defers decoding, so this does not measure time to first display. After 2 s of warm-up, the test counts changes in frame index during ImageView draws and measures process CPU time over 5 s. Display FPS and GPU time are outside the measurement. PSS is sampled at the end of playback relative to the empty view before loading. It includes shared memory proportionally and can fluctuate across runs.
+
+<details>
+<summary>Reproduce with JDK 11, adb and Python 3</summary>
+
+Replace SERIAL with an unlocked device's serial from `adb devices`. The [runner](scripts/benchmark.py) force-stops the demo between samples and prints individual results and medians.
+
+```sh
+./gradlew :demo:assembleDebug
+adb -s SERIAL install -r demo/build/outputs/apk/debug/demo-debug.apk
+python3 scripts/benchmark.py SERIAL
+```
+
+</details>
 
 ## Lazy vs Atlas: which player should I use?
 
@@ -285,7 +312,7 @@ The staging task searches Java, Kotlin and XML for direct resource references. I
 
 ### Standalone atlas generation
 
-To run the packer separately from Gradle, execute these commands from the repository root with JDK 11.
+To run the packer separately from Gradle, execute these commands from the repository root with **JDK 8+**. Both JDK 8 and 11 produced identical index files and decoded pixels for the orbit sample. PNG file sizes can vary by JDK.
 
 ```sh
 mkdir -p build/tool
