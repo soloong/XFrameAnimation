@@ -60,6 +60,15 @@ apply from: rootProject.file('xframe.gradle')
     for mode, count in [('lazy', 1), ('both', 2), ('atlas', 8), ('auto', 8)]:
         (res / f'{mode}.xml').write_text(animation(mode, count))
     (res / 'short_run.xml').write_text(animation('auto', 2))
+    # Exercise the Gradle XML path with the same source frames for each policy.
+    orbit = ROOT / 'demo/src/main/res'
+    for png in (orbit / 'drawable-nodpi').glob('orbit_*.png'):
+        shutil.copy2(png, res / png.name)
+    original = (orbit / 'drawable/orbit_atlas.xml').read_text()
+    for strategy in ('memory', 'balanced', 'performance', 'default'):
+        xml = original if strategy == 'default' else original.replace(
+            '<animation-list ', f'<animation-list xframe:xframeStrategy="{strategy}" ')
+        (res / f'orbit_{strategy}.xml').write_text(xml)
     wrapper = 'gradlew.bat' if os.name == 'nt' else 'gradlew'
     cmd = [str(ROOT / wrapper), *sys.argv[1:], ':fixture:processDebugResources', ':fixture:mergeDebugAssets']
     subprocess.run(cmd, cwd=project, check=True)
@@ -75,5 +84,23 @@ apply from: rootProject.file('xframe.gradle')
         assert base.with_suffix('.idx').is_file()
         xml = (staged / f'{name}.xml').read_text()
         assert ('<item' in xml) == (name == 'both') and 'xframeAtlas' in xml
+    indices = {}
+    for strategy, limit in [('memory', 12), ('balanced', 4), ('performance', 1), ('default', 12)]:
+        xml = (staged / f'orbit_{strategy}.xml').read_text()
+        assert 'xframeStrategy' not in xml and 'xframeAtlas' in xml
+        index = (compiled / 'assets/xframe' / f'drawable_orbit_{strategy}_compact.idx').read_bytes()
+        indices[strategy] = index
+        version, once, density, w, h, count = struct.unpack_from('>i?iiii', index)
+        assert (version, once, w, h, count) == (-2, False, 256, 256, 16)
+        pos = 21
+        for _ in range(count):
+            draws, = struct.unpack_from('>i', index, pos)
+            assert 0 < draws <= limit
+            pos += 4 + 24 * draws
+            assert struct.unpack_from('>i', index, pos)[0] == 60
+            pos += 4
+        assert pos == len(index)
+    assert indices['default'] == indices['memory']
+    assert len(indices['performance']) < len(indices['balanced']) < len(indices['memory'])
     assert all((res / f'f{i}.png').read_bytes() == frame(i) for i in range(8))
     print(report, 'Verified all modes and shared frames.')

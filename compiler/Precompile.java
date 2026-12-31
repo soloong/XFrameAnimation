@@ -51,6 +51,9 @@ public final class Precompile {
             if (!auto && !mode.equals("atlas") && !mode.equals("both")) {
                 throw new IOException("Bad xframe:precompile in " + xml + ": " + mode);
             }
+            // Validate even when Auto decides against packing before reading any PNGs.
+            Pack.Strategy.budget(root, null);
+            root.removeAttributeNS(AUTO, "xframeStrategy"); // Build-only, including for older AARs.
             String name = xml.getName().replaceFirst("\\.xml$", "");
             String folder = xml.getParentFile().getName();
             boolean keep = mode.equals("both");

@@ -210,11 +210,15 @@ final class Compact {
         List<List<Rectangle>> base = new ArrayList<>();
         for (Pack.Frame frame : frames) {
             List<Rectangle> parts = new ArrayList<>();
-            for (Piece p : split(frame, w, max)) parts.add(p.rect);
+            if (max == 1) {
+                if (!frame.crop.isEmpty()) parts.add(frame.crop);
+            } else {
+                for (Piece p : split(frame, w, max)) parts.add(p.rect);
+            }
             base.add(parts);
         }
         Layout layout = new Layout(frames, base, w);
-        List<List<Rectangle>> shared = Shared.plan(frames, base, w, max);
+        List<List<Rectangle>> shared = max == 1 ? base : Shared.plan(frames, base, w, max);
         if (!shared.equals(base)) {
             Layout candidate = new Layout(frames, shared, w);
             if (candidate.page != null && (layout.page == null ||

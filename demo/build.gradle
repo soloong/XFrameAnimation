@@ -14,3 +14,7 @@ android {
 
 dependencies { implementation project(':xframe') }
 apply from: rootProject.file('xframe.gradle')
+
+if (project.hasProperty('atlasBench')) {
+    android.sourceSets.debug.assets.srcDir("$buildDir/atlasBench")
+}

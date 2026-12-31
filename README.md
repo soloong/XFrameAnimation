@@ -72,6 +72,42 @@ python3 scripts/benchmark.py SERIAL
 
 </details>
 
+### Choosing an Atlas draw budget
+
+Set `xframe:xframeStrategy="balanced"` on the `<animation-list>` alongside `xframe:precompile="atlas"`, `"both"` or `"auto"`. Use the updated [compiler](compiler) and [Gradle script](xframe.gradle). The compiler removes this build-only attribute before resource merging. The runtime index format stays compatible with 0.1.1. For standalone use, append the strategy after the output name in the `Pack` command.
+
+- **memory** (default) keeps the original packing algorithm and permits up to 12 regions per frame.
+- **balanced** keeps the most beneficial splits within a four-region limit.
+- **performance** crops each visible frame to one rectangle. A larger rectangle can include more transparent pixels and make the sheet exceed the 2048×2048 page limit. Auto still applies its own selection rules.
+
+**Atlas-only retest.** Compare each row with `memory` at the same size. Fewer draws increased sheet memory and did not consistently reduce process CPU time. Start with the default for sparse artwork.
+
+| Size × frames | Strategy | Draws/frame | Sheet KiB | Changes/s | CPU ms/s (Δ) | PSS increase KiB (Δ) |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| 256×256 × 16 | memory | 10 | 449 | 16.60 | 146.2 | 848 |
+| 256×256 × 16 | balanced | 4 | 1139 | 16.60 | 152.6 (+4.4%) | 1597 (+88.3%) |
+| 256×256 × 16 | performance | 1 | 1997 | 16.59 | 159.5 (+9.1%) | 2225 (+162.4%) |
+| 384×384 × 24 | memory | 6 | 380 | 16.60 | 148.2 | 792 |
+| 384×384 × 24 | balanced | 4 | 719 | 16.59 | 143.5 (-3.1%) | 1113 (+40.5%) |
+| 384×384 × 24 | performance | 1 | 2284 | 16.60 | 155.5 (+5.0%) | 1844 (+132.8%) |
+| 512×512 × 32 | memory | 6 | 867 | 16.59 | 153.1 | 1279 |
+| 512×512 × 32 | balanced | 4 | 1677 | 16.60 | 153.6 (+0.3%) | 2007 (+56.9%) |
+| 512×512 × 32 | performance | 1 | 5428 | 16.60 | 151.3 (-1.2%) | 3576 (+179.6%) |
+
+[All 27 samples](docs/atlas-samples.txt) use the emulator and sampling method above. This run loads sheets directly from assets into a source-sized view. The 256 px case uses orbit. The 384 and 512 px cases use six moving squares with changing colors. Compare strategies within a group, since both content and frame count change. Sheet KiB counts decoded ARGB pixels (width × height × 4). Process PSS is measured separately. Small CPU differences can be run-to-run noise.
+
+<details>
+<summary>Reproduce the strategy comparison with JDK 11</summary>
+
+```sh
+python3 scripts/atlas_fixtures.py
+./gradlew :demo:assembleDebug -PatlasBench
+adb -s SERIAL install -r demo/build/outputs/apk/debug/demo-debug.apk
+python3 scripts/benchmark.py SERIAL --atlas
+```
+
+</details>
+
 ## Lazy vs Atlas: which player should I use?
 
 XFrameAnimation has **two runtime players** and **one build-time toolchain**:
