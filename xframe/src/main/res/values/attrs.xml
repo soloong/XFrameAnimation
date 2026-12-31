@@ -5,11 +5,6 @@
         <enum name="both" value="2" />
         <enum name="auto" value="3" />
     </attr>
-    <attr name="xframeStrategy">
-        <enum name="performance" value="0" />
-        <enum name="balanced" value="1" />
-        <enum name="memory" value="2" />
-    </attr>
     <!-- Only the build tool writes the asset path. -->
     <attr name="xframeAtlas" format="string" />
 </resources>

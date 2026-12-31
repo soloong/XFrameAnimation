@@ -42,8 +42,7 @@ public final class BenchmarkActivity extends Activity {
                 }
             }
         };
-        int size = getIntent().getIntExtra("size", 256);
-        setContentView(view, new ViewGroup.LayoutParams(size, size));
+        setContentView(view, new ViewGroup.LayoutParams(256, 256));
         view.postDelayed(this::load, 1000);
     }
 
@@ -58,17 +57,10 @@ public final class BenchmarkActivity extends Activity {
 
     private void load() {
         String player = getIntent().getStringExtra("player");
-        String asset = getIntent().getStringExtra("asset");
         long baseline = Debug.getPss();
         long start = System.nanoTime();
         Drawable d;
-        if (asset != null) {
-            AtlasAnimationDrawable.Sheet sheet = new AtlasAnimationDrawable.Sheet(getAssets(), asset);
-            if (sheet.getFrameCount() != getIntent().getIntExtra("size", 256) / 16) {
-                throw new IllegalStateException("Unexpected benchmark asset " + asset);
-            }
-            d = sheet.newDrawable();
-        } else if ("system".equals(player)) {
+        if ("system".equals(player)) {
             d = getDrawable(R.drawable.orbit_lazy);
         } else {
             int id = "atlas".equals(player) ? R.drawable.orbit_atlas : R.drawable.orbit_lazy;

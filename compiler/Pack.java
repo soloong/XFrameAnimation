@@ -62,39 +62,16 @@ public class Pack {
         f.crop = bottom == 0 ? new Rectangle() : new Rectangle(left, top, right - left, bottom - top);
     }
 
-    enum Strategy {
-        PERFORMANCE(1), BALANCED(4), MEMORY(12);
-
-        final int limit;
-        Strategy(int limit) { this.limit = limit; }
-
-        static int budget(Element animation, String override) {
-            String value = override != null ? override :
-                    animation.getAttributeNS("http://schemas.android.com/apk/res-auto", "xframeStrategy");
-            if (value.isEmpty() && override == null) return Integer.getInteger("pieces", MEMORY.limit);
-            try {
-                return valueOf(value.toUpperCase(Locale.ROOT)).limit;
-            } catch (IllegalArgumentException e) {
-                throw new IllegalArgumentException("Unknown atlas strategy: " + value, e);
-            }
-        }
-    }
-
     public static void main(String[] args) throws Exception {
-        if ((args.length != 4 && args.length != 5) || !args[3].matches("[a-zA-Z0-9_]+")) {
-            throw new IllegalArgumentException("Usage: Pack <animation.xml> <png-dir> <output-dir> <name> [performance|balanced|memory]");
+        if (args.length != 4 || !args[3].matches("[a-zA-Z0-9_]+")) {
+            throw new IllegalArgumentException("Usage: Pack <animation.xml> <png-dir> <output-dir> <name>");
         }
         File output = new File(args[2]);
         if (!output.isDirectory() && !output.mkdirs()) throw new IOException("Cannot create " + output);
-        pack(new File(args[0]), new File(args[1]), output, args[3], false, args.length == 5 ? args[4] : null);
+        pack(new File(args[0]), new File(args[1]), output, args[3], false);
     }
 
     static void pack(File xml, File images, File output, String name, boolean compactOnly) throws Exception {
-        pack(xml, images, output, name, compactOnly, null);
-    }
-
-    static void pack(File xml, File images, File output, String name, boolean compactOnly,
-                     String strategy) throws Exception {
         DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
         factory.setNamespaceAware(true);
         factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
@@ -104,7 +81,6 @@ public class Pack {
         if (!"animation-list".equals(animation.getTagName())) {
             throw new IOException("Expected animation-list");
         }
-        int pieces = Strategy.budget(animation, strategy);
         NodeList items = animation.getElementsByTagName("item");
         if (items.getLength() == 0) throw new IOException("Empty animation: " + xml);
         List<Frame> all = new ArrayList<>(), unique = new ArrayList<>();
@@ -137,6 +113,7 @@ public class Pack {
             if (unique.stream().noneMatch(other -> other.slot == f.slot)) unique.add(f);
             all.add(f);
         }
+        int pieces = Integer.getInteger("pieces", 12);
         if (pieces < 1 || pieces > 4096) throw new IllegalArgumentException("Invalid pieces limit");
         int density = density(images.getName());
         Compact.write(output, name, all, w, h, pieces, oneShot, density);

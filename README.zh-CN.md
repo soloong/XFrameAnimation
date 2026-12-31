@@ -72,42 +72,6 @@ python3 scripts/benchmark.py SERIAL
 
 </details>
 
-### 如何选择 Atlas 分块策略
-
-在 `<animation-list>` 的 `xframe:precompile="atlas"`、`"both"` 或 `"auto"` 旁加上 `xframe:xframeStrategy="balanced"`。请使用更新后的 [compiler](compiler) 和 [Gradle 脚本](xframe.gradle)。编译器会在资源合并前移除这个构建期属性，索引格式兼容 0.1.1 运行库。单独运行 `Pack` 时，把策略名加在输出名称后面即可。
-
-- **memory**（默认）沿用原算法，每帧最多 12 块。
-- **balanced** 每帧最多 4 块，优先保留节省像素较多的切分。
-- **performance** 每个可见帧只保留一个裁剪矩形。矩形可能包含更多透明像素，图集也可能超过 2048×2048 的单页限制。Auto 仍会执行原有的选择规则。
-
-**Atlas 专项复测**　变化百分比均以同组的 `memory` 为基准。降低绘制次数增加了图集内存，进程 CPU 用时没有稳定下降。画面元素分散时建议先用默认策略。
-
-| 尺寸 × 帧数 | 策略 | 每帧绘制次数 | 图集 KiB | 每秒换帧 | CPU ms/s（变化） | PSS 增量 KiB（变化） |
-| --- | --- | ---: | ---: | ---: | ---: | ---: |
-| 256×256 × 16 | memory | 10 | 449 | 16.60 | 146.2 | 848 |
-| 256×256 × 16 | balanced | 4 | 1139 | 16.60 | 152.6 (+4.4%) | 1597 (+88.3%) |
-| 256×256 × 16 | performance | 1 | 1997 | 16.59 | 159.5 (+9.1%) | 2225 (+162.4%) |
-| 384×384 × 24 | memory | 6 | 380 | 16.60 | 148.2 | 792 |
-| 384×384 × 24 | balanced | 4 | 719 | 16.59 | 143.5 (-3.1%) | 1113 (+40.5%) |
-| 384×384 × 24 | performance | 1 | 2284 | 16.60 | 155.5 (+5.0%) | 1844 (+132.8%) |
-| 512×512 × 32 | memory | 6 | 867 | 16.59 | 153.1 | 1279 |
-| 512×512 × 32 | balanced | 4 | 1677 | 16.60 | 153.6 (+0.3%) | 2007 (+56.9%) |
-| 512×512 × 32 | performance | 1 | 5428 | 16.60 | 151.3 (-1.2%) | 3576 (+179.6%) |
-
-[全部 27 次原始数据](docs/atlas-samples.txt)沿用上面的模拟器和采样方法。本轮直接从 assets 读取图集，视图与素材等大。256 像素组使用 orbit，384 和 512 像素组使用 6 个移动变色方块。各组内容和帧数有变化，建议只在组内比较策略。图集内存按解码后的 ARGB 像素计算（宽 × 高 × 4 字节），进程 PSS 单独实测。CPU 小幅差异可能来自测试波动。
-
-<details>
-<summary>用 JDK 11 复测三种策略</summary>
-
-```sh
-python3 scripts/atlas_fixtures.py
-./gradlew :demo:assembleDebug -PatlasBench
-adb -s SERIAL install -r demo/build/outputs/apk/debug/demo-debug.apk
-python3 scripts/benchmark.py SERIAL --atlas
-```
-
-</details>
-
 ## Lazy 与 Atlas：区别和用途
 
 XFrameAnimation 包含 **两种运行时播放器** 和 **一套构建时工具**：
