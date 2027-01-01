@@ -10,4 +10,11 @@
     <string name="atlas">从一张图集中读取每帧的分区。</string>
     <string name="both">优先读取图集，加载失败时回退到原始帧。</string>
     <string name="auto">编译时根据装箱效果和内存开销选择播放器。</string>
+    <string name="open_mirror">打开 Mirror 演示</string>
+    <string name="mirror_title">Mirror 同步播放</string>
+    <string name="mirror_subtitle">两个 View 共用一个 Lazy 播放器和同一条时间轴。</string>
+    <string name="mirror_original">原始方向</string>
+    <string name="mirror_flipped">水平镜像</string>
+    <string name="mirror_info">%1$d 帧 · 每轮 %2$d 毫秒</string>
+    <string name="back">返回</string>
 </resources>

@@ -28,5 +28,8 @@
                 android:backgroundTint="#75F1D1" android:textColor="#0E1322"/>
             <Button android:id="@+id/replay" style="@style/Mode" android:text="@string/replay"/>
         </LinearLayout>
+        <Button android:id="@+id/open_mirror"
+            android:layout_width="match_parent" android:layout_height="48dp"
+            android:layout_marginTop="10dp" android:text="@string/open_mirror" android:textAllCaps="false"/>
     </LinearLayout>
 </ScrollView>

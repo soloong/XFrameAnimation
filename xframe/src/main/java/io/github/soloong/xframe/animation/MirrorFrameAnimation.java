@@ -1,16 +1,16 @@
 package io.github.soloong.xframe.animation;
 
 import android.content.res.Resources;
-import android.graphics.Bitmap;
 import android.graphics.Canvas;
-import android.graphics.Color;
 import android.graphics.ColorFilter;
 import android.graphics.Matrix;
+import android.graphics.Paint;
 import android.graphics.PixelFormat;
-import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.drawable.AnimationDrawable;
 import android.graphics.drawable.Drawable;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.SystemClock;
 import android.view.Choreographer;
 import android.view.View;
@@ -20,6 +20,7 @@ import androidx.annotation.Nullable;
 
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
+import java.util.Iterator;
 import java.util.List;
 
 /**
@@ -30,44 +31,37 @@ import java.util.List;
  */
 public class MirrorFrameAnimation implements Drawable.Callback, Choreographer.FrameCallback {
     private final Drawable drawable;
-    private final int drawableWidth;
-    private final int drawableHeight;
-    private List<WeakReference<AnimationDrawableWrapper>> drawableList = new ArrayList<>();
-    private Choreographer choreographer;
+    private final List<WeakReference<AnimationDrawableWrapper>> drawableList = new ArrayList<>();
+    private final Choreographer choreographer;
+    private final Handler ownerHandler;
+    private final Runnable invalidateViews = this::invalidateWrappers;
     private Runnable scheduleTask;
 
-    public MirrorFrameAnimation(Resources resources, int resId, boolean isLazyDrawableAnimation, int drawableWidth, int drawableHeight) {
-
-        this.drawableWidth = drawableWidth;
-        this.drawableHeight = drawableHeight;
-        this.drawable = isLazyDrawableAnimation ? LazyAnimationDrawableInflater.getDrawable(resources, resId, null) : resources.getDrawable(resId);
-        this.drawable.setBounds(0, 0, drawableWidth, drawableHeight);
-        this.drawable.setCallback(this);
-        this.choreographer = Choreographer.getInstance();
+    public MirrorFrameAnimation(Resources resources, int resId, boolean isLazyDrawableAnimation,
+                                int drawableWidth, int drawableHeight) {
+        this(isLazyDrawableAnimation ? LazyAnimationDrawableInflater.getDrawable(resources, resId, null)
+                : resources.getDrawable(resId), drawableWidth, drawableHeight);
     }
 
     public MirrorFrameAnimation(LazyAnimationDrawable lazyAnimationDrawable, int drawableWidth, int drawableHeight) {
-
-        this.drawableWidth = drawableWidth;
-        this.drawableHeight = drawableHeight;
-        this.drawable = lazyAnimationDrawable;
-        this.drawable.setBounds(0, 0, drawableWidth, drawableHeight);
-        this.drawable.setCallback(this);
-        this.choreographer = Choreographer.getInstance();
+        this((Drawable) lazyAnimationDrawable, drawableWidth, drawableHeight);
     }
 
     public MirrorFrameAnimation(AnimationDrawable animationDrawable, int drawableWidth, int drawableHeight) {
+        this((Drawable) animationDrawable, drawableWidth, drawableHeight);
+    }
 
-        this.drawableWidth = drawableWidth;
-        this.drawableHeight = drawableHeight;
-        this.drawable = animationDrawable;
-        this.drawable.setBounds(0, 0, drawableWidth, drawableHeight);
-        this.drawable.setCallback(this);
+    private MirrorFrameAnimation(Drawable drawable, int drawableWidth, int drawableHeight) {
+        if (drawable == null) throw new IllegalArgumentException("Animation drawable could not be loaded");
+        this.drawable = drawable;
         this.choreographer = Choreographer.getInstance();
+        this.ownerHandler = new Handler(Looper.myLooper());
+        drawable.setBounds(0, 0, drawableWidth, drawableHeight);
+        drawable.setCallback(this);
     }
 
     public void start() {
-        choreographer.removeFrameCallback(this);
+        if (isRunning()) return;
         if (drawable instanceof AnimationDrawable) {
             ((AnimationDrawable) drawable).start();
         } else if (drawable instanceof LazyAnimationDrawable) {
@@ -76,12 +70,14 @@ public class MirrorFrameAnimation implements Drawable.Callback, Choreographer.Fr
     }
 
     public void stop() {
-        choreographer.removeFrameCallback(this);
         if (drawable instanceof AnimationDrawable) {
             ((AnimationDrawable) drawable).stop();
         } else if (drawable instanceof LazyAnimationDrawable) {
             ((LazyAnimationDrawable) drawable).stop();
         }
+        scheduleTask = null;
+        choreographer.removeFrameCallback(this);
+        ownerHandler.removeCallbacks(invalidateViews);
     }
 
     /**
@@ -203,62 +199,92 @@ public class MirrorFrameAnimation implements Drawable.Callback, Choreographer.Fr
     }
 
     public void syncDrawable(View view, Matrix.ScaleToFit scaleToFit) {
-       syncDrawable(view,scaleToFit,false);
+        syncDrawable(view, scaleToFit, false);
     }
-    public void syncDrawable(View view, Matrix.ScaleToFit scaleToFit,boolean opposite) {
+
+    /** Attach a View to shared playback. Pass opposite to flip its rendered frame horizontally. */
+    public void syncDrawable(View view, Matrix.ScaleToFit scaleToFit, boolean opposite) {
         if (!(drawable instanceof AnimationDrawable) && !(drawable instanceof LazyAnimationDrawable)) {
-            if (view instanceof ImageView) {
-                ((ImageView) view).setImageDrawable(drawable);
-            } else {
-                view.setBackground(drawable);
-            }
+            setViewDrawable(view, drawable);
             return;
         }
-
-        AnimationDrawableWrapper wrapper = new AnimationDrawableWrapper(drawable,scaleToFit,opposite);
+        unsyncDrawable(view);
+        AnimationDrawableWrapper wrapper = new AnimationDrawableWrapper(drawable, scaleToFit, opposite);
         drawableList.add(new WeakReference<>(wrapper));
+        setViewDrawable(view, wrapper);
+    }
 
+    /** Detach this group's drawable from a View without stopping other Views. */
+    public void unsyncDrawable(View view) {
+        Drawable attached = view instanceof ImageView ? ((ImageView) view).getDrawable() : view.getBackground();
+        if (attached instanceof AnimationDrawableWrapper
+                && ((AnimationDrawableWrapper) attached).animationDrawable == drawable) {
+            setViewDrawable(view, null);
+            Iterator<WeakReference<AnimationDrawableWrapper>> wrappers = drawableList.iterator();
+            while (wrappers.hasNext()) {
+                AnimationDrawableWrapper wrapper = wrappers.next().get();
+                if (wrapper == null || wrapper == attached) wrappers.remove();
+            }
+        }
+    }
+
+    private static void setViewDrawable(View view, @Nullable Drawable candidate) {
         if (view instanceof ImageView) {
-            ((ImageView) view).setImageDrawable(wrapper);
+            ((ImageView) view).setImageDrawable(candidate);
         } else {
-            view.setBackground(wrapper);
+            view.setBackground(candidate);
         }
     }
 
     @Override
     public void invalidateDrawable(Drawable who) {
-        for (int i = 0; i < drawableList.size(); i++) {
-            WeakReference<AnimationDrawableWrapper> reference = drawableList.get(i);
-            AnimationDrawableWrapper wrapper = reference.get();
-            if (wrapper == null) {
-                return;
+        if (Looper.myLooper() == ownerHandler.getLooper()) {
+            invalidateWrappers();
+        } else {
+            ownerHandler.removeCallbacks(invalidateViews);
+            ownerHandler.post(invalidateViews);
+        }
+    }
+
+    private void invalidateWrappers() {
+        Iterator<WeakReference<AnimationDrawableWrapper>> wrappers = drawableList.iterator();
+        while (wrappers.hasNext()) {
+            AnimationDrawableWrapper wrapper = wrappers.next().get();
+            if (wrapper == null || wrapper.getCallback() == null) {
+                wrappers.remove();
+            } else {
+                wrapper.invalidateSelf();
             }
-            wrapper.invalidateSelf();
         }
     }
 
     @Override
     public void scheduleDrawable(Drawable who, Runnable what, long when) {
-        this.scheduleTask = what;
-        this.choreographer.postFrameCallbackDelayed(this, when - SystemClock.uptimeMillis());
+        choreographer.removeFrameCallback(this);
+        scheduleTask = what;
+        choreographer.postFrameCallbackDelayed(this, Math.max(0, when - SystemClock.uptimeMillis()));
     }
 
     @Override
     public void unscheduleDrawable(Drawable who, Runnable what) {
-        this.scheduleTask = null;
-        this.choreographer.removeFrameCallback(this);
+        if (scheduleTask == what) {
+            scheduleTask = null;
+            choreographer.removeFrameCallback(this);
+        }
     }
 
     @Override
     public void doFrame(long frameTimeNanos) {
-        if (this.scheduleTask != null) {
-            this.scheduleTask.run();
-        }
+        Runnable task = scheduleTask;
+        scheduleTask = null;
+        if (task != null) task.run();
     }
 
     @Nullable
-    public MirrorFrameAnimation cloneDrawable(int drawableWidth,int drawableHeight) {
-        Drawable newDrawable = drawable.getConstantState().newDrawable();
+    public MirrorFrameAnimation cloneDrawable(int drawableWidth, int drawableHeight) {
+        Drawable.ConstantState state = drawable.getConstantState();
+        if (state == null) return null;
+        Drawable newDrawable = state.newDrawable();
         if(newDrawable instanceof LazyAnimationDrawable) {
             return new MirrorFrameAnimation((LazyAnimationDrawable) newDrawable, drawableWidth, drawableHeight);
         }else  if(newDrawable instanceof AnimationDrawable) {
@@ -271,55 +297,56 @@ public class MirrorFrameAnimation implements Drawable.Callback, Choreographer.Fr
 
         private final Drawable animationDrawable;
         private final Matrix matrix = new Matrix();
-        private final RectF wrappedRect;
-        private final RectF viewBounds;
+        private final RectF wrappedRect = new RectF();
+        private final RectF viewBounds = new RectF();
+        private final RectF renderedBounds = new RectF();
         private final Matrix.ScaleToFit scaleToFit;
-        private final boolean isAutoMirror;
-        private int alpha = 255;
-        private ColorFilter colorFilter;
+        private final boolean opposite;
+        private final Paint paint = new Paint();
 
         public AnimationDrawableWrapper(Drawable drawable, Matrix.ScaleToFit scaleToFit, boolean opposite) {
             this.animationDrawable = drawable;
-            this.wrappedRect = new RectF(0, 0, drawable.getIntrinsicWidth(), drawable.getIntrinsicHeight());
-            this.viewBounds = new RectF();
             this.scaleToFit = scaleToFit;
-            this.isAutoMirror = opposite;
+            this.opposite = opposite;
         }
 
         @Override
         public void draw(Canvas canvas) {
             Drawable current = animationDrawable.getCurrent();
-            if (current == null) {
-                return;
-            }
-            current.setAlpha(this.alpha);
-            current.setColorFilter(this.colorFilter);
-            Rect drawableRect = current.getBounds();
-            wrappedRect.set(drawableRect);
+            if (current == null || current.getBounds().isEmpty() || getBounds().isEmpty()) return;
+
+            wrappedRect.set(current.getBounds());
             viewBounds.set(getBounds());
-
-            current.setAutoMirrored(isAutoMirror);
-
-            matrix.reset();
             matrix.setRectToRect(wrappedRect, viewBounds, scaleToFit);
+
             int save = canvas.save();
-            canvas.concat(matrix);
-            current.draw(canvas);
-            canvas.restoreToCount(save);
-
-            current.setAlpha(255);
-            current.setColorFilter(null);
-
+            try {
+                if (paint.getAlpha() != 255 || paint.getColorFilter() != null) {
+                    canvas.saveLayer(viewBounds, paint, Canvas.ALL_SAVE_FLAG);
+                }
+                if (opposite) {
+                    matrix.mapRect(renderedBounds, wrappedRect);
+                    canvas.scale(-1, 1, renderedBounds.centerX(), renderedBounds.centerY());
+                }
+                canvas.concat(matrix);
+                current.draw(canvas);
+            } finally {
+                canvas.restoreToCount(save);
+            }
         }
 
         @Override
         public void setAlpha(int alpha) {
-            this.alpha = alpha;
+            paint.setAlpha(alpha);
+            invalidateSelf();
         }
+
         @Override
         public void setColorFilter(ColorFilter colorFilter) {
-            this.colorFilter = colorFilter;
+            paint.setColorFilter(colorFilter);
+            invalidateSelf();
         }
+
         @Override
         public int getOpacity() {
             return PixelFormat.TRANSLUCENT;

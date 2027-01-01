@@ -1,0 +1,47 @@
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:fillViewport="true">
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center"
+        android:orientation="vertical"
+        android:padding="20dp">
+
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:text="@string/mirror_title" android:textSize="26sp" android:textStyle="bold"/>
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="8dp" android:gravity="center"
+            android:text="@string/mirror_subtitle" android:textColor="#B8C6E0"/>
+
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="24dp" android:gravity="center" android:orientation="horizontal">
+            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
+                android:layout_weight="1" android:gravity="center" android:orientation="vertical">
+                <View android:id="@+id/mirror_original" android:layout_width="match_parent"
+                    android:layout_height="156dp" android:importantForAccessibility="no"/>
+                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:text="@string/mirror_original" android:textColor="#E4EAF8"/>
+            </LinearLayout>
+            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
+                android:layout_weight="1" android:gravity="center" android:orientation="vertical">
+                <View android:id="@+id/mirror_flipped" android:layout_width="match_parent"
+                    android:layout_height="156dp" android:importantForAccessibility="no"/>
+                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:text="@string/mirror_flipped" android:textColor="#E4EAF8"/>
+            </LinearLayout>
+        </LinearLayout>
+
+        <TextView android:id="@+id/mirror_info" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:layout_marginTop="20dp"
+            android:gravity="center" android:textColor="#75F1D1" android:textSize="16sp"/>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="14dp" android:orientation="horizontal">
+            <Button android:id="@+id/toggle" style="@style/Mode" android:text="@string/play"
+                android:backgroundTint="#75F1D1" android:textColor="#0E1322"/>
+            <Button android:id="@+id/replay" style="@style/Mode" android:text="@string/replay"/>
+            <Button android:id="@+id/mirror_back" style="@style/Mode" android:text="@string/back"/>
+        </LinearLayout>
+    </LinearLayout>
+</ScrollView>

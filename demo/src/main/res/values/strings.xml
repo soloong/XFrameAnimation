@@ -15,4 +15,11 @@
     <string name="mode_atlas" translatable="false">Atlas</string>
     <string name="mode_both" translatable="false">Both</string>
     <string name="mode_auto" translatable="false">Auto</string>
+    <string name="open_mirror">Open Mirror Demo</string>
+    <string name="mirror_title">Mirror playback</string>
+    <string name="mirror_subtitle">Two views share one Lazy player and one animation clock.</string>
+    <string name="mirror_original">Original</string>
+    <string name="mirror_flipped">Horizontally flipped</string>
+    <string name="mirror_info">%1$d frames · %2$d ms per loop</string>
+    <string name="back">Back</string>
 </resources>

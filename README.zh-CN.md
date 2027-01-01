@@ -107,12 +107,13 @@ python3 scripts/benchmark.py SERIAL --memory
 
 ## Lazy 与 Atlas：区别和用途
 
-XFrameAnimation 包含 **两种运行时播放器** 和 **一套构建时工具**：
+XFrameAnimation 包含 **两种运行时播放器**、**一个共享播放控制器**和**一套构建时工具**：
 
 | 组件 | 输入 | 职责 | 在哪里运行 |
 | --- | --- | --- | --- |
 | [`LazyAnimationDrawable`](xframe/src/main/java/io/github/soloong/xframe/animation/LazyAnimationDrawable.java) | 原始 `animation-list` 和独立帧图片 | 按需解码、预读下一帧、缓存有限工作集、复用 Bitmap 存储 | Android 设备 |
 | [`AtlasAnimationDrawable`](xframe/src/main/java/io/github/soloong/xframe/animation/AtlasAnimationDrawable.java) | 编译后的图集 PNG 与配套 `.idx` | 根据索引读取帧时长和区域坐标，从已解码图集中绘制各帧 | Android 设备 |
+| [`MirrorFrameAnimation`](xframe/src/main/java/io/github/soloong/xframe/animation/MirrorFrameAnimation.java) | Lazy 或系统 `AnimationDrawable` | 多个 View 共用同一个播放器和播放时钟，显示同一当前帧 | Android 设备 |
 | [`compiler/`](compiler) | 原始帧列表 XML 与 PNG | 裁剪、分区、去重、打包像素，生成图集、索引和资源元数据 | 开发机 / 构建机，打包 APK 之前 |
 
 ### LazyAnimationDrawable：保留原始帧，控制运行时内存
@@ -139,6 +140,31 @@ XFrameAnimation 包含 **两种运行时播放器** 和 **一套构建时工具*
 
 从 **同一个 `Sheet`** 创建的多个播放器共享图集位图与索引，各自管理播放时钟和回调。部分密度适配路径还会创建每播放器独立的重建缓冲，统计位图内存时需加上 `getBufferByteCount()`。
 
+### MirrorFrameAnimation 在多个 View 中同步播放
+
+当同一套帧动画要在页面的多个位置一起播放，例如左右两侧的同款特效，可以用 [`MirrorFrameAnimation`](xframe/src/main/java/io/github/soloong/xframe/animation/MirrorFrameAnimation.java)。控制器借助 `Choreographer` 调度同一个播放器，并把帧刷新通知发给各个 View。每个 View 各自绘制当前帧，可以独立缩放或水平翻转。
+
+<img src="docs/images/mirror-demo.gif" width="480" alt="Mirror Demo 左侧显示原始动画，右侧同步显示水平镜像">
+
+[从源码运行 Demo](#运行示例)后，点击 **打开 Mirror 演示**。左侧是原动画，右侧是水平镜像，两边跟随同一个 Lazy 播放器。
+
+在 UI 线程把两个 View 绑定到同一个控制器。`R.drawable.pulse` 使用普通的 PNG `animation-list`，将 `mirror` 保存在页面字段中。
+
+```java
+import android.graphics.Matrix;
+import io.github.soloong.xframe.animation.MirrorFrameAnimation;
+
+mirror = new MirrorFrameAnimation(getResources(), R.drawable.pulse,
+        true, 256, 256);
+mirror.syncDrawable(leftPreview, Matrix.ScaleToFit.CENTER);
+mirror.syncDrawable(rightPreview, Matrix.ScaleToFit.CENTER, true);
+mirror.start();
+```
+
+构造函数的布尔值 `true` 选择 Lazy，`false` 选择系统 `AnimationDrawable`。宽高是源 Drawable 的像素边界。第二个 `syncDrawable` 的最后一个参数 `true` 只翻转右侧。移除单个 View 时用 `unsyncDrawable(view)`，其他 View 会继续播放。离开页面时调用 `stop()` 并解除绑定。
+
+控制器支持 Lazy 和系统 `AnimationDrawable`。如果多个 View 要在不同时间开始播放 Atlas，可从同一个 `Sheet` 创建独立播放器来共享图集。
+
 ### 怎么选
 
 | 需求 | 建议起点 |
@@ -147,6 +173,7 @@ XFrameAnimation 包含 **两种运行时播放器** 和 **一套构建时工具*
 | 保留原来的 XML/PNG、同屏多种不同特效，或不想增加构建工具 | Lazy |
 | 序列长，帧间可复用内容少 | Lazy |
 | 高频循环，透明或重复区域多，打包后每帧绘制区域少 | Atlas |
+| 多个 View 同步显示同一个源动画 | MirrorFrameAnimation |
 | 多个 View 各自播放同一种紧凑特效 | 用同一个 `Sheet` 创建多个 Atlas 播放器 |
 | 先尝试 Atlas，同时保留原始帧供加载失败回退 | Both 模式 |
 | 根据打包收益、内存、时长与绘制预算自动选择 | Auto 模式 |

@@ -1,6 +1,7 @@
 package io.github.soloong.xframe.demo;
 
 import android.app.Activity;
+import android.content.Intent;
 import android.os.Bundle;
 import android.view.View;
 import android.widget.Button;
@@ -34,6 +35,8 @@ public final class DemoActivity extends Activity {
         stats = findViewById(R.id.stats);
         toggle = findViewById(R.id.toggle);
         loader = new AtlasAnimationDrawable.Preloader(getResources(), this::loaded);
+        findViewById(R.id.open_mirror).setOnClickListener(v ->
+                startActivity(new Intent(this, MirrorDemoActivity.class)));
         if (state != null) {
             selected = state.getInt("mode");
             playing = state.getBoolean("playing", true);

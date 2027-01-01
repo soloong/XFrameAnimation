@@ -7,6 +7,7 @@ android {
         applicationId 'io.github.soloong.xframe.demo'
         minSdk 24
         targetSdk 32
+        testInstrumentationRunner "io.github.soloong.xframe.demo.MirrorSmokeTest"
         versionCode 1
         versionName '1.0'
     }

@@ -107,12 +107,13 @@ python3 scripts/benchmark.py SERIAL --memory
 
 ## Lazy vs Atlas: which player should I use?
 
-XFrameAnimation has **two runtime players** and **one build-time toolchain**:
+XFrameAnimation provides **two runtime players**, a **shared playback controller**, and **one build-time toolchain**:
 
 | Component | Input | Responsibility | Runs on |
 | --- | --- | --- | --- |
 | [`LazyAnimationDrawable`](xframe/src/main/java/io/github/soloong/xframe/animation/LazyAnimationDrawable.java) | Original `animation-list` and separate frame images | Decode frames as needed, prefetch the next frame, cache a limited working set and reuse bitmap storage | Android device |
 | [`AtlasAnimationDrawable`](xframe/src/main/java/io/github/soloong/xframe/animation/AtlasAnimationDrawable.java) | Compiled atlas PNG and matching `.idx` | Read frame timing and region coordinates, then draw frames from the decoded atlas | Android device |
+| [`MirrorFrameAnimation`](xframe/src/main/java/io/github/soloong/xframe/animation/MirrorFrameAnimation.java) | Lazy or Android `AnimationDrawable` | Show one player’s current frame in several Views on a shared playback clock | Android device |
 | [`compiler/`](compiler) | Original frame-list XML and PNGs | Crop, partition, deduplicate and pack pixels; generate the atlas, index and resource metadata | Build machine, before APK packaging |
 
 ### LazyAnimationDrawable: limit memory while keeping original frames
@@ -139,6 +140,31 @@ This is more than placing complete frames side by side. The compiler removes tra
 
 Players created from the **same `Sheet`** share its bitmap and index while keeping independent clocks and callbacks. Some density-adjusted paths also allocate a per-player reconstruction buffer; include `getBufferByteCount()` when estimating total bitmap memory.
 
+### MirrorFrameAnimation for synchronized playback across Views
+
+Use [`MirrorFrameAnimation`](xframe/src/main/java/io/github/soloong/xframe/animation/MirrorFrameAnimation.java) to show the same animation in several places on the same screen, such as two sides of an effect. The controller schedules one player through `Choreographer` and forwards frame invalidations to all attached Views. Each View draws the shared current frame with its own scaling and optional horizontal flip.
+
+<img src="docs/images/mirror-demo.gif" width="480" alt="Mirror demo with a synchronized original animation and a horizontally flipped copy">
+
+To try this screen, [build the Demo from source](#run-the-demo) and choose **Open Mirror Demo**. The left preview is the original and the right preview flips it horizontally. Both follow the same Lazy player.
+
+On the UI thread, bind both previews to the same controller. The example uses a plain PNG `animation-list` for `R.drawable.pulse`. Keep `mirror` in an Activity or Fragment field.
+
+```java
+import android.graphics.Matrix;
+import io.github.soloong.xframe.animation.MirrorFrameAnimation;
+
+mirror = new MirrorFrameAnimation(getResources(), R.drawable.pulse,
+        true, 256, 256);
+mirror.syncDrawable(leftPreview, Matrix.ScaleToFit.CENTER);
+mirror.syncDrawable(rightPreview, Matrix.ScaleToFit.CENTER, true);
+mirror.start();
+```
+
+The constructor’s boolean selects Lazy (`true`) or Android’s `AnimationDrawable` (`false`). The dimensions set the source bounds in pixels. The final `true` in `syncDrawable` flips only the right preview. Use `unsyncDrawable(view)` to detach one View while the others continue playing, and call `stop()` and detach the previews when leaving the screen.
+
+The controller supports Lazy and Android `AnimationDrawable`. For Atlas playback with independent start times, create separate players from one shared `Sheet`.
+
 ### A practical starting point
 
 | Situation | Start with |
@@ -147,6 +173,7 @@ Players created from the **same `Sheet`** share its bitmap and index while keepi
 | Existing PNG lists, multiple distinct effects on one screen, or no build-time tool | Lazy |
 | Long sequence with little repeated content | Lazy |
 | Frequent loops with sparse or repeated content and few regions per frame | Atlas |
+| Several Views showing the same source animation in sync | MirrorFrameAnimation |
 | Multiple views playing the same compact effect on independent clocks | Atlas players from one shared `Sheet` |
 | Try Atlas while retaining the original frames as a loading fallback | Both mode |
 | Let the build choose based on packing, memory, timing and draw budgets | Auto mode |
@@ -283,7 +310,7 @@ if (cached != null) {
 Here `preview` is a View and `loader` is an `AtlasAnimationDrawable.Preloader`. Call `getOrLoad` on the main thread. A cache hit returns synchronously without a callback. On a miss, duplicate requests for the same ID share one load. The callback runs on the main thread and can receive null. If users can switch animations, check the returned ID before applying it, as in the demo.
 
 - Attach a player before calling `start()`. Use `stop()`, remove its background and call `loader.clear()` when the view leaves the screen. Clearing drops pending deliveries and cached references.
-- For simultaneous views, create separate players from `getConstantState().newDrawable()`. A shared atlas sheet owns the bitmap and frame index. Each player owns its clock and callback.
+- For independent playback in multiple Views, create separate players from `getConstantState().newDrawable()`. A shared atlas sheet owns the bitmap and frame index. Each player owns its clock and callback.
 - Read `getFrameCount()`, `getCurrentFrame()`, `getDuration(index)`, `getDuration()` and `isOneShot()` on either player. Repeated images retain their individual durations.
 - For a synchronous load on a worker thread, use `LazyAnimationDrawableInflater.getDrawable(resources, R.drawable.pulse, null)`. Check the result before posting it to the UI thread.
 
