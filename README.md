@@ -142,11 +142,13 @@ Players created from the **same `Sheet`** share its bitmap and index while keepi
 
 ### MirrorFrameAnimation for synchronized playback across Views
 
-Use [`MirrorFrameAnimation`](xframe/src/main/java/io/github/soloong/xframe/animation/MirrorFrameAnimation.java) to show the same animation in several places on the same screen, such as two sides of an effect. The controller schedules one player through `Choreographer` and forwards frame invalidations to all attached Views. Each View draws the shared current frame with its own scaling and optional horizontal flip.
+Use [`MirrorFrameAnimation`](xframe/src/main/java/io/github/soloong/xframe/animation/MirrorFrameAnimation.java) to show the same animation in several places on the same screen, such as two sides of an effect. The controller schedules one player through `Choreographer` and forwards frame invalidations to all attached Views. Each View draws the shared current frame using its own wrapper and size.
 
-<img src="docs/images/mirror-demo.gif" width="480" alt="Mirror demo with a synchronized original animation and a horizontally flipped copy">
+The design is useful when a recurring effect, such as the same animated avatar on several chat messages, needs to stay in sync across multiple Views. The source player owns timing and decoding. Each View has its own wrapper and uses its own bounds, opacity, or orientation. [Original article on synchronized frame animation](https://juejin.cn/post/7325629654328967220).
 
-To try this screen, [build the Demo from source](#run-the-demo) and choose **Open Mirror Demo**. The left preview is the original and the right preview flips it horizontally. Both follow the same Lazy player.
+<img src="docs/images/mirror-demo.gif" width="480" alt="The same animation in a large ImageView and a smaller View background, advancing together">
+
+To try this screen, [build the Demo from source](#run-the-demo) and choose **Open Mirror Demo**. A 128 dp ImageView and a 72 dp View background show the same frame at the same time. Both face the same way by default. The flip and dim switches affect only the smaller preview.
 
 On the UI thread, bind both previews to the same controller. The example uses a plain PNG `animation-list` for `R.drawable.pulse`. Keep `mirror` in an Activity or Fragment field.
 
@@ -156,12 +158,12 @@ import io.github.soloong.xframe.animation.MirrorFrameAnimation;
 
 mirror = new MirrorFrameAnimation(getResources(), R.drawable.pulse,
         true, 256, 256);
-mirror.syncDrawable(leftPreview, Matrix.ScaleToFit.CENTER);
-mirror.syncDrawable(rightPreview, Matrix.ScaleToFit.CENTER, true);
+mirror.syncDrawable(bannerPreview, Matrix.ScaleToFit.CENTER);
+mirror.syncDrawable(statusBadge, Matrix.ScaleToFit.CENTER);
 mirror.start();
 ```
 
-The constructor’s boolean selects Lazy (`true`) or Android’s `AnimationDrawable` (`false`). The dimensions set the source bounds in pixels. The final `true` in `syncDrawable` flips only the right preview. Use `unsyncDrawable(view)` to detach one View while the others continue playing, and call `stop()` and detach the previews when leaving the screen.
+The constructor’s boolean selects Lazy (`true`) or Android’s `AnimationDrawable` (`false`). The dimensions set the source bounds in pixels. The two-argument `syncDrawable` preserves the original orientation. Rebinding a View updates its scale and flip without replacing its wrapper or resetting its opacity and color filter. To flip only the badge, call `syncDrawable(statusBadge, Matrix.ScaleToFit.CENTER, true)`. Use `unsyncDrawable(view)` to detach one View while the others continue playing, and call `stop()` and detach the previews when leaving the screen.
 
 The controller supports Lazy and Android `AnimationDrawable`. For Atlas playback with independent start times, create separate players from one shared `Sheet`.
 

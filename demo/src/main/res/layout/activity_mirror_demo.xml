@@ -19,19 +19,37 @@
             android:layout_marginTop="24dp" android:gravity="center" android:orientation="horizontal">
             <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
                 android:layout_weight="1" android:gravity="center" android:orientation="vertical">
-                <View android:id="@+id/mirror_original" android:layout_width="match_parent"
-                    android:layout_height="156dp" android:importantForAccessibility="no"/>
+                <FrameLayout android:layout_width="match_parent" android:layout_height="152dp"
+                    android:background="#191F32">
+                    <ImageView android:id="@+id/mirror_preview" android:layout_width="128dp"
+                        android:layout_height="128dp" android:layout_gravity="center"
+                        android:scaleType="fitXY" android:importantForAccessibility="no"/>
+                </FrameLayout>
                 <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-                    android:text="@string/mirror_original" android:textColor="#E4EAF8"/>
+                    android:layout_marginTop="8dp" android:text="@string/mirror_preview"
+                    android:gravity="center" android:textColor="#E4EAF8"/>
             </LinearLayout>
             <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
-                android:layout_weight="1" android:gravity="center" android:orientation="vertical">
-                <View android:id="@+id/mirror_flipped" android:layout_width="match_parent"
-                    android:layout_height="156dp" android:importantForAccessibility="no"/>
+                android:layout_marginStart="12dp" android:layout_weight="1"
+                android:gravity="center" android:orientation="vertical">
+                <FrameLayout android:layout_width="match_parent" android:layout_height="152dp"
+                    android:background="#191F32">
+                    <View android:id="@+id/mirror_badge" android:layout_width="72dp"
+                        android:layout_height="72dp" android:layout_gravity="center"
+                        android:importantForAccessibility="no"/>
+                </FrameLayout>
                 <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-                    android:text="@string/mirror_flipped" android:textColor="#E4EAF8"/>
+                    android:layout_marginTop="8dp" android:text="@string/mirror_badge"
+                    android:gravity="center" android:textColor="#E4EAF8"/>
             </LinearLayout>
         </LinearLayout>
+
+        <Switch android:id="@+id/mirror_flip_badge" android:layout_width="match_parent"
+            android:layout_height="48dp" android:layout_marginTop="14dp"
+            android:text="@string/mirror_flip_badge" android:textColor="#E4EAF8"/>
+
+        <Switch android:id="@+id/mirror_dim_badge" android:layout_width="match_parent"
+            android:layout_height="48dp" android:text="@string/mirror_dim_badge" android:textColor="#E4EAF8"/>
 
         <TextView android:id="@+id/mirror_info" android:layout_width="match_parent"
             android:layout_height="wrap_content" android:layout_marginTop="20dp"

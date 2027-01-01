@@ -208,24 +208,34 @@ public class MirrorFrameAnimation implements Drawable.Callback, Choreographer.Fr
             setViewDrawable(view, drawable);
             return;
         }
-        unsyncDrawable(view);
-        AnimationDrawableWrapper wrapper = new AnimationDrawableWrapper(drawable, scaleToFit, opposite);
+        AnimationDrawableWrapper wrapper = attachedWrapper(view);
+        if (wrapper != null) {
+            wrapper.updateTransform(scaleToFit, opposite);
+            return;
+        }
+        wrapper = new AnimationDrawableWrapper(drawable, scaleToFit, opposite);
         drawableList.add(new WeakReference<>(wrapper));
         setViewDrawable(view, wrapper);
     }
 
     /** Detach this group's drawable from a View without stopping other Views. */
     public void unsyncDrawable(View view) {
-        Drawable attached = view instanceof ImageView ? ((ImageView) view).getDrawable() : view.getBackground();
-        if (attached instanceof AnimationDrawableWrapper
-                && ((AnimationDrawableWrapper) attached).animationDrawable == drawable) {
-            setViewDrawable(view, null);
-            Iterator<WeakReference<AnimationDrawableWrapper>> wrappers = drawableList.iterator();
-            while (wrappers.hasNext()) {
-                AnimationDrawableWrapper wrapper = wrappers.next().get();
-                if (wrapper == null || wrapper == attached) wrappers.remove();
-            }
+        AnimationDrawableWrapper attached = attachedWrapper(view);
+        if (attached == null) return;
+        setViewDrawable(view, null);
+        Iterator<WeakReference<AnimationDrawableWrapper>> wrappers = drawableList.iterator();
+        while (wrappers.hasNext()) {
+            AnimationDrawableWrapper wrapper = wrappers.next().get();
+            if (wrapper == null || wrapper == attached) wrappers.remove();
         }
+    }
+
+    @Nullable
+    private AnimationDrawableWrapper attachedWrapper(View view) {
+        Drawable attached = view instanceof ImageView ? ((ImageView) view).getDrawable() : view.getBackground();
+        if (!(attached instanceof AnimationDrawableWrapper)) return null;
+        AnimationDrawableWrapper wrapper = (AnimationDrawableWrapper) attached;
+        return wrapper.animationDrawable == drawable ? wrapper : null;
     }
 
     private static void setViewDrawable(View view, @Nullable Drawable candidate) {
@@ -300,14 +310,21 @@ public class MirrorFrameAnimation implements Drawable.Callback, Choreographer.Fr
         private final RectF wrappedRect = new RectF();
         private final RectF viewBounds = new RectF();
         private final RectF renderedBounds = new RectF();
-        private final Matrix.ScaleToFit scaleToFit;
-        private final boolean opposite;
+        private Matrix.ScaleToFit scaleToFit;
+        private boolean opposite;
         private final Paint paint = new Paint();
 
         public AnimationDrawableWrapper(Drawable drawable, Matrix.ScaleToFit scaleToFit, boolean opposite) {
             this.animationDrawable = drawable;
             this.scaleToFit = scaleToFit;
             this.opposite = opposite;
+        }
+
+        private void updateTransform(Matrix.ScaleToFit scaleToFit, boolean opposite) {
+            if (this.scaleToFit == scaleToFit && this.opposite == opposite) return;
+            this.scaleToFit = scaleToFit;
+            this.opposite = opposite;
+            invalidateSelf();
         }
 
         @Override
@@ -339,6 +356,11 @@ public class MirrorFrameAnimation implements Drawable.Callback, Choreographer.Fr
         public void setAlpha(int alpha) {
             paint.setAlpha(alpha);
             invalidateSelf();
+        }
+
+        @Override
+        public int getAlpha() {
+            return paint.getAlpha();
         }
 
         @Override

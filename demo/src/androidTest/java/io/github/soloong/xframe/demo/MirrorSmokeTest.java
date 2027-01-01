@@ -55,7 +55,13 @@ public final class MirrorSmokeTest extends Instrumentation {
             views[0] = new TrackingView(getTargetContext());
             views[1] = new TrackingView(getTargetContext());
             mirror[0].syncDrawable(views[0], Matrix.ScaleToFit.CENTER);
-            mirror[0].syncDrawable(views[1], Matrix.ScaleToFit.CENTER, true);
+            mirror[0].syncDrawable(views[1], Matrix.ScaleToFit.CENTER);
+            Drawable badge = views[1].getBackground();
+            badge.setAlpha(150);
+            mirror[0].syncDrawable(views[1], Matrix.ScaleToFit.START, true);
+            check(badge == views[1].getBackground() && badge.getAlpha() == 150,
+                    "Reconfiguring a View replaced its wrapper or lost its alpha");
+            check(views[0].getBackground().getAlpha() == 255, "Badge alpha changed another View");
             mirror[0].start();
             mirror[0].start();
             views[0].invalidations = views[1].invalidations = 0;

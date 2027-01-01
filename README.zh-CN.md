@@ -140,13 +140,15 @@ XFrameAnimation 包含 **两种运行时播放器**、**一个共享播放控制
 
 从 **同一个 `Sheet`** 创建的多个播放器共享图集位图与索引，各自管理播放时钟和回调。部分密度适配路径还会创建每播放器独立的重建缓冲，统计位图内存时需加上 `getBufferByteCount()`。
 
-### MirrorFrameAnimation 在多个 View 中同步播放
+### MirrorFrameAnimation 同频共帧
 
-当同一套帧动画要在页面的多个位置一起播放，例如左右两侧的同款特效，可以用 [`MirrorFrameAnimation`](xframe/src/main/java/io/github/soloong/xframe/animation/MirrorFrameAnimation.java)。控制器借助 `Choreographer` 调度同一个播放器，并把帧刷新通知发给各个 View。每个 View 各自绘制当前帧，可以独立缩放或水平翻转。
+当同一套帧动画要在页面的多个位置一起播放，例如左右两侧的同款特效，可以用 [`MirrorFrameAnimation`](xframe/src/main/java/io/github/soloong/xframe/animation/MirrorFrameAnimation.java)。控制器借助 `Choreographer` 调度同一个播放器，并把帧刷新通知发给各个 View。每个 View 各自绘制同一当前帧。
 
-<img src="docs/images/mirror-demo.gif" width="480" alt="Mirror Demo 左侧显示原始动画，右侧同步显示水平镜像">
+例如聊天列表里多条消息使用同一张动态头像，可以由一个播放器推进帧序和解码。每个 View 用自己的 Drawable 包装，根据自己的尺寸、缩放、透明度和方向绘制同一帧。下文的翻转只是个独立的显示选项。[原文《Android 同频共帧动画效果》](https://juejin.cn/post/7325629654328967220)。
 
-[从源码运行 Demo](#运行示例)后，点击 **打开 Mirror 演示**。左侧是原动画，右侧是水平镜像，两边跟随同一个 Lazy 播放器。
+<img src="docs/images/mirror-demo.gif" width="480" alt="同一动效在左侧大尺寸 ImageView 和右侧小尺寸 View 背景中同向同步播放">
+
+[从源码运行 Demo](#运行示例)后，点击 **打开 Mirror 演示**。左侧是 128 dp 的 ImageView，右侧是 72 dp 的 View 背景。两处默认同向，在同一时间显示同一帧。翻转和半透明开关都只影响右侧的小 View。
 
 在 UI 线程把两个 View 绑定到同一个控制器。`R.drawable.pulse` 使用普通的 PNG `animation-list`，将 `mirror` 保存在页面字段中。
 
@@ -156,12 +158,12 @@ import io.github.soloong.xframe.animation.MirrorFrameAnimation;
 
 mirror = new MirrorFrameAnimation(getResources(), R.drawable.pulse,
         true, 256, 256);
-mirror.syncDrawable(leftPreview, Matrix.ScaleToFit.CENTER);
-mirror.syncDrawable(rightPreview, Matrix.ScaleToFit.CENTER, true);
+mirror.syncDrawable(bannerPreview, Matrix.ScaleToFit.CENTER);
+mirror.syncDrawable(statusBadge, Matrix.ScaleToFit.CENTER);
 mirror.start();
 ```
 
-构造函数的布尔值 `true` 选择 Lazy，`false` 选择系统 `AnimationDrawable`。宽高是源 Drawable 的像素边界。第二个 `syncDrawable` 的最后一个参数 `true` 只翻转右侧。移除单个 View 时用 `unsyncDrawable(view)`，其他 View 会继续播放。离开页面时调用 `stop()` 并解除绑定。
+构造函数的布尔值 `true` 选择 Lazy，`false` 选择系统 `AnimationDrawable`。宽高是源 Drawable 的像素边界。双参数的 `syncDrawable` 保留原方向。对同一个 View 再调用时，只更新缩放和翻转，保留原有包装、透明度与滤镜。若需要翻转小 View，可用 `syncDrawable(statusBadge, Matrix.ScaleToFit.CENTER, true)`。移除单个 View 时用 `unsyncDrawable(view)`，其他 View 会继续播放。离开页面时调用 `stop()` 并解除绑定。
 
 控制器支持 Lazy 和系统 `AnimationDrawable`。如果多个 View 要在不同时间开始播放 Atlas，可从同一个 `Sheet` 创建独立播放器来共享图集。
 
