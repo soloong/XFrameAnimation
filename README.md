@@ -30,11 +30,11 @@ The demo requires Android 7.0 / API 24 or later. Integration and source-build in
 
 ## Why spend more CPU to use less memory?
 
-A screen can stutter before an animation even starts. On a cold load, Android's `AnimationDrawable` can resolve and decode the PNG frames while inflating the list. When this happens on the main thread, the work competes with layout, input and drawing. In the orbit test below, synchronous creation took **13.71 ms** on the emulator. A 60 Hz display gives the entire UI about **16.7 ms** per refresh. This illustrates the risk, though the test did not measure missed display frames.
+A screen can stutter before an animation even starts. On a cold load, Android's `AnimationDrawable` can resolve and decode the PNG frames while inflating the list. When this happens on the main thread, the work competes with layout, input and drawing. At 60 Hz the entire UI has about **16.7 ms** per refresh. The playback Jank numbers below cover the post-warm-up window, after synchronous creation.
 
 Moving loading to a worker helps responsiveness. **How many decoded frames stay alive** is a separate decision. At 512×512 in ARGB_8888, each distinct full-size frame needs 1 MiB of pixels. Sixty frames need **60 MiB**. Three different sequences loaded together could hold **180 MiB** before other screen content or temporary allocations. Even small PNG files can exhaust the available memory and cause an `OutOfMemoryError`. These are [decoded bitmap estimates](https://developer.android.com/topic/performance/graphics/load-bitmap) at source resolution.
 
-**Lazy trades some playback CPU for room to load the rest of the screen.** It prefetches frames on a worker and reuses bitmap storage as old frames leave the cache. For orbit, Lazy used **20.6 more process CPU ms per second** than the system player while reducing the PSS increase by **1,958 KiB (58%)** at the same 15 frame changes/s. That trade is useful when memory is tight and decoding can keep up. Slow decodes or many concurrent players can still delay frames and increase power use.
+**Lazy trades some playback CPU for room to load the rest of the screen.** It prefetches frames on a worker and reuses bitmap storage as old frames leave the cache. On this run, Lazy reduced the added process memory by **44%** and used **16.8 more process CPU ms per second** than the system player. At almost the same animation change rate (14.99 vs. 15.00/s), the median process CPU cost per observed change rose from 5.52 to 6.64 ms (+1.12 ms, about 20%). A heavier decode workload or several animations playing together can delay frame changes and increase power use.
 
 ### Can Lazy replace AnimationDrawable?
 
@@ -48,23 +48,36 @@ For the same sixteen 256×256 PNG frames, original files total **41,593 bytes**.
 
 This atlas needs ten region draws per frame on average, above Auto's draw budget, so Auto selects Lazy. The decision accounts for playback costs as well as packing savings. [Raw figures, report and reproduction commands](docs/compiler-example.md). This compares source PNGs with atlas/index files, not the complete APK size.
 
-### Playback on an Android 12 emulator
+### Playback benchmark on an Android 12 emulator
 
-Both XFrame players used less additional process memory than the system player on this sample. Atlas came closest to the target of 16.67 frame changes/s and used the most CPU. The orbit atlas draws ten regions per frame on average, so try your own artwork on a target device before choosing a player.
+**Setup.** API 31 ARM64 emulator at 60 Hz with SwiftShader software graphics, one 256×256 px ImageView in the debug demo, and the same 16 orbit frames at 60 ms each. System and Lazy used the original list. Atlas used the compiled equivalent, which draws ten regions per source frame on average. Each player ran in three fresh app processes, with the order rotated. [Raw trials and medians](docs/playback-benchmark.tsv).
 
-| Player | Load (ms) | Frame changes/s | CPU (ms/s) | PSS increase in KiB (range) |
-| --- | ---: | ---: | ---: | ---: |
-| `AnimationDrawable` | 13.71 | 15.00 | 85.4 | 3,364 (3,323–3,368) |
-| `LazyAnimationDrawable` | 4.06 | 15.00 | 106.0 | 1,406 (1,318–1,490) |
-| `AtlasAnimationDrawable` | 3.81 | 16.60 | 153.6 | 1,400 (1,383–1,437) |
+#### CPU and process memory
 
-**Memory on orbit — system > Lazy ≈ Atlas.** The system player holds the decoded frames. Lazy holds a working set plus reusable buffers. Atlas crops transparent margins and shares repeated regions, so its decoded sheet occupies about 449 KiB before other process costs. The two XFrame PSS medians differ by just 6 KiB and their ranges overlap. A dense sheet can exceed Lazy's working set.
+| Player | Synchronous load (ms) | Playback window (wall ms) | Process CPU in window (ms) | Process CPU (ms/s) | Process CPU per observed change (ms) | Added PSS (KiB, min–max) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `AnimationDrawable` | 6.75 | 5002 | 414 | 82.8 | 5.52 | 2,801 (2,800–2,852) |
+| `LazyAnimationDrawable` | 3.50 | 5001 | 498 | 99.6 | 6.64 | 1,575 (1,535–1,720) |
+| `AtlasAnimationDrawable` | 4.27 | 5002 | 699 | 139.7 | 8.42 | 918 (883–937) |
 
-**Playback CPU on orbit — system < Lazy < Atlas.** The system player selects a ready frame and draws one bitmap. Its upfront decode cost falls outside this playback window. Lazy also draws one bitmap but pays for cache misses, prefetching and decoding. Atlas avoids per-frame PNG decoding but draws ten regions per frame on average and advances more often. Process CPU per observed change was **5.69 / 7.07 / 9.25 ms**, respectively. This includes work across threads. SwiftShader uses CPU resources, and the test cannot isolate the cost of each draw or predict the ranking on a hardware GPU.
+- **Window CPU** is the change in `Process.getElapsedCpuTime()` across roughly **5 s of playback after 2 s of warm-up**. It sums CPU running time across app threads, including work such as prefetch and decode. Loading, warm-up, GPU time, and work done outside the app process are outside this CPU figure. Dividing by actual wall seconds gives **CPU ms/s**. For scale, 100 ms/s is about 10% of one fully busy core.
+- **CPU per observed change** divides each trial’s whole-process CPU time by its animation frame-index changes observed in `ImageView.onDraw()`. For example, Lazy’s second trial used 498 CPU ms over 5.002 s and changed frames 75 times, or 99.6 CPU ms/s and 6.64 CPU ms per change. It is an amortized CPU cost. It has no per-draw timing, UI-thread breakdown, or frame deadline information.
+- **Added PSS** is the app process PSS sampled after the window and its 250 ms frame-report drain, minus the empty-view PSS before loading. Playback continues through the second sample. PSS includes proportional shares of shared pages and reflects a snapshot, so this is neither a peak nor a bitmap allocation measurement.
+- **Single-frame bitmap memory** is a separate size calculation. One 256×256 ARGB_8888 bitmap contains **256 KiB** of pixels at source size; 16 such distinct resident bitmaps would contain **4 MiB**. Lazy holds a moving working set and reusable buffers. Atlas shares a **449 KiB** decoded orbit sheet (427×269×4 bytes); it can also need a per-player reconstruction buffer on some density paths. Use `Bitmap.getAllocationByteCount()` to inspect a bitmap’s allocated storage.
 
-**Setup.** API 31 ARM64 emulator, SwiftShader, debug demo, one 256×256 px ImageView, the same 16 orbit frames at 60 ms each. System and Lazy read the original list. Atlas used its compiled equivalent. Each cell is the median of three fresh processes per player, rotating the order each round.
+Synchronous load measures Drawable creation only. Lazy can defer work, so this column gives no time-to-first-display measurement. The table reports per-trial medians; the PSS parentheses give the observed range.
 
-**Reading the numbers.** Load times cover synchronous drawable creation only. Lazy defers decoding, so this does not measure time to first display. After 2 s of warm-up, the test counts changes in frame index during ImageView draws and measures process CPU time over 5 s. Display FPS and GPU time are outside the measurement. PSS is sampled at the end of playback relative to the empty view before loading. It includes shared memory proportionally and can fluctuate across runs.
+#### Animation frame changes and window Jank
+
+| Player | Observed animation changes/s | Late / measured app-window frames | Window Jank |
+| --- | ---: | ---: | ---: |
+| `AnimationDrawable` | 14.99 | 4/225 | 1.78% |
+| `LazyAnimationDrawable` | 15.00 | 1/225 | 0.44% |
+| `AtlasAnimationDrawable` | 16.59 | 3/344 | 0.87% |
+
+The source animation requests **16.67 changes/s**. Observed changes measure media playback inside `ImageView.onDraw()`; 60 Hz describes the emulator display. The Jank denominator is the window frames with a valid deadline whose intended VSync landed in the playback window, excluding first draws. A frame is late when `TOTAL_DURATION >= DEADLINE`. The table pools the three trials for Jank. There were no lost frame-metrics callbacks in these runs. The runner prints `NA` on pre-API 31 devices, when no deadline samples are available, or when the listener reports missing samples. [Android FrameMetrics](https://developer.android.com/reference/android/view/FrameMetrics).
+
+The Jank metric measures app-window deadline misses. Animation frame-index changes can be delayed or skipped even when the window meets its deadline, and this benchmark does not track physical presentation. The software-rendered emulator results characterize orbit; use the same procedure on target hardware before making a player choice.
 
 <details>
 <summary>Reproduce with JDK 11, adb and Python 3</summary>

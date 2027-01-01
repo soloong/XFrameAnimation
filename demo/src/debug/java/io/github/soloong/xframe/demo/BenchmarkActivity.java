@@ -5,12 +5,16 @@ import android.graphics.Canvas;
 import android.graphics.drawable.Animatable;
 import android.graphics.drawable.AnimationDrawable;
 import android.graphics.drawable.Drawable;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Debug;
+import android.os.Handler;
 import android.os.Process;
 import android.os.SystemClock;
 import android.util.Log;
+import android.view.FrameMetrics;
 import android.view.ViewGroup;
+import android.view.Window;
 import android.view.WindowManager;
 import android.widget.ImageView;
 
@@ -23,9 +27,18 @@ import io.github.soloong.xframe.animation.XFrameDrawable;
 
 /** One fresh process per sample. See scripts/benchmark.py. */
 public final class BenchmarkActivity extends Activity {
+    private static final int SAMPLE_MS = 5000;
+    private static final int FRAME_METRICS_DRAIN_MS = 250;
+
     private ImageView view;
     private int lastFrame = -1;
     private int changes;
+    private long sampleStartNs;
+    private long sampleEndNs = Long.MAX_VALUE;
+    private int measuredFrames;
+    private int lateFrames;
+    private int droppedReports;
+    private Window.OnFrameMetricsAvailableListener listener;
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -76,22 +89,57 @@ public final class BenchmarkActivity extends Activity {
         Animatable animation = (Animatable) d;
         animation.start();
         view.postDelayed(() -> {
+            if (Build.VERSION.SDK_INT >= 31) {
+                listener = this::recordFrame;
+                getWindow().addOnFrameMetricsAvailableListener(listener, new Handler(getMainLooper()));
+            }
             changes = 0;
             long cpu = Process.getElapsedCpuTime();
-            long time = SystemClock.uptimeMillis();
+            sampleStartNs = System.nanoTime();
             view.postDelayed(() -> {
-                double seconds = (SystemClock.uptimeMillis() - time) / 1000.0;
+                sampleEndNs = System.nanoTime();
                 long cpuMs = Process.getElapsedCpuTime() - cpu;
-                long delta = Debug.getPss() - baseline;
-                if (!animation.isRunning() || changes < 16) {
+                int frameChanges = changes;
+                if (!animation.isRunning() || frameChanges < 16) {
                     throw new IllegalStateException("Playback stalled");
                 }
-                Log.i("XFrameBench", String.format(Locale.US, "%d %s %.3f %.2f %.2f %d",
-                        getIntent().getIntExtra("trial", 0), player, loadMs,
-                        changes / seconds, cpuMs / seconds, delta));
-                animation.stop();
-                finish();
-            }, 5000);
+                double windowMs = (sampleEndNs - sampleStartNs) / 1e6;
+                view.postDelayed(() -> {
+                    stopFrameMetrics();
+                    long delta = Debug.getPss() - baseline;
+                    Log.i("XFrameBench", String.format(Locale.US, "%d %s %.3f %.3f %d %d %d %d %d %d",
+                            getIntent().getIntExtra("trial", 0), player, loadMs, windowMs,
+                            frameChanges, cpuMs, delta, measuredFrames, lateFrames, droppedReports));
+                    animation.stop();
+                    finish();
+                }, FRAME_METRICS_DRAIN_MS);
+            }, SAMPLE_MS);
         }, 2000);
+    }
+
+    @android.annotation.TargetApi(31)
+    private void recordFrame(Window window, FrameMetrics metrics, int dropped) {
+        droppedReports += dropped;
+        long vsync = metrics.getMetric(FrameMetrics.INTENDED_VSYNC_TIMESTAMP);
+        if (vsync < sampleStartNs || vsync >= sampleEndNs || metrics.getMetric(FrameMetrics.FIRST_DRAW_FRAME) == 1) {
+            return;
+        }
+        long total = metrics.getMetric(FrameMetrics.TOTAL_DURATION);
+        long deadline = metrics.getMetric(FrameMetrics.DEADLINE);
+        if (total < 0 || deadline <= 0) return;
+        measuredFrames++;
+        if (total >= deadline) lateFrames++;
+    }
+
+    private void stopFrameMetrics() {
+        if (listener != null) {
+            getWindow().removeOnFrameMetricsAvailableListener(listener);
+            listener = null;
+        }
+    }
+
+    @Override protected void onDestroy() {
+        stopFrameMetrics();
+        super.onDestroy();
     }
 }
