@@ -1,6 +1,6 @@
 # XFrameAnimation
 
-**English** · [简体中文](README.zh-CN.md) · [Demo](demo/src/main/java/io/github/soloong/xframe/demo/DemoActivity.java) · [License](#license) · [Maven Central · 0.1.1](https://central.sonatype.com/artifact/io.github.soloong/xframe/0.1.1)
+**English** · [简体中文](README.zh-CN.md) · [Demo](demo/src/main/java/io/github/soloong/xframe/demo/DemoActivity.java) · [License](#license) · [Maven Central · 0.1.2](https://central.sonatype.com/artifact/io.github.soloong/xframe/0.1.2)
 
 **Play PNG frame animations without keeping every decoded frame in memory.** Keep your Android `animation-list` and start with **Lazy** for on-demand decoding. Choose **Atlas** when repeated playback justifies packing reusable pixels into a shared sheet.
 
@@ -24,7 +24,7 @@ The demo's minimum SDK is independent of the library's. Applications targeting A
 
 Source-animation preview: 16 frames at 60 ms each. Install the demo to switch between Lazy, Atlas, Both and Auto and inspect the selected player.
 
-**[Download demo APK](https://github.com/soloong/XFrameAnimation/releases/download/v0.1.1/xframe-demo-v0.1.1.apk)** · **[Download AAR](https://github.com/soloong/XFrameAnimation/releases/download/v0.1.1/xframe-v0.1.1.aar)** · [v0.1.1 release](https://github.com/soloong/XFrameAnimation/releases/tag/v0.1.1)
+**[Download demo APK](https://github.com/soloong/XFrameAnimation/releases/download/v0.1.2/xframe-demo-v0.1.2.apk)** · **[Download AAR](https://github.com/soloong/XFrameAnimation/releases/download/v0.1.2/xframe-v0.1.2.aar)** · [v0.1.2 release](https://github.com/soloong/XFrameAnimation/releases/tag/v0.1.2)
 
 The demo requires Android 7.0 / API 24 or later. Integration and source-build instructions follow below.
 
@@ -148,7 +148,7 @@ The design is useful when a recurring effect, such as the same animated avatar o
 
 <img src="docs/images/mirror-demo.gif" width="480" alt="The same animation in a large ImageView and a smaller View background, advancing together">
 
-To try this screen, [build the Demo from source](#run-the-demo) and choose **Open Mirror Demo**. A 128 dp ImageView and a 72 dp View background show the same frame at the same time. Both face the same way by default. The flip and dim switches affect only the smaller preview.
+To try this screen, [install the Demo APK](https://github.com/soloong/XFrameAnimation/releases/download/v0.1.2/xframe-demo-v0.1.2.apk) and choose **Open Mirror Demo**. A 128 dp ImageView and a 72 dp View background show the same frame at the same time. Both face the same way by default. The flip and dim switches affect only the smaller preview.
 
 On the UI thread, bind both previews to the same controller. The example uses a plain PNG `animation-list` for `R.drawable.pulse`. Keep `mirror` in an Activity or Fragment field.
 
@@ -222,7 +222,7 @@ The demo keeps all four lists in one APK for comparison. Lazy and Both reference
 
 ### Maven Central
 
-The `xframe` 0.1.1 runtime includes the Lazy and Atlas players and supports API 19+. Enable AndroidX. Check that `settings.gradle.kts` includes both repositories, then add the dependency to your app module.
+The `xframe` 0.1.2 runtime includes Lazy, Atlas and synchronized multi-View playback through `MirrorFrameAnimation`. It supports API 19 and later. Enable AndroidX. Check that `settings.gradle.kts` includes both repositories, then add the dependency to your app module.
 
 ```kotlin
 // settings.gradle.kts
@@ -237,7 +237,7 @@ dependencyResolutionManagement {
 ```kotlin
 // app/build.gradle.kts
 dependencies {
-    implementation("io.github.soloong:xframe:0.1.1")
+    implementation("io.github.soloong:xframe:0.1.2")
 }
 ```
 

@@ -1,6 +1,6 @@
 # XFrameAnimation
 
-[English](README.md) · **简体中文** · [示例应用](demo/src/main/java/io/github/soloong/xframe/demo/DemoActivity.java) · [许可](#许可) · [Maven Central · 0.1.1](https://central.sonatype.com/artifact/io.github.soloong/xframe/0.1.1)
+[English](README.md) · **简体中文** · [示例应用](demo/src/main/java/io/github/soloong/xframe/demo/DemoActivity.java) · [许可](#许可) · [Maven Central · 0.1.2](https://central.sonatype.com/artifact/io.github.soloong/xframe/0.1.2)
 
 **播放 PNG 序列帧动画，不必把每一帧都解码后留在内存里。** 保留 Android 原有的 `animation-list`，优先用 **Lazy** 按需解码。动画反复播放、可复用像素多时，可以用 **Atlas** 让多个播放器共享一张图集。
 
@@ -24,7 +24,7 @@ Demo 的最低版本独立于库本身。Android 4.4 项目可直接接入 AAR�
 
 Demo 源素材预览：16帧，每帧60毫秒。安装 Demo 可切换 Lazy、Atlas、Both、Auto，查看实际采用的播放器。
 
-**[下载 Demo APK](https://github.com/soloong/XFrameAnimation/releases/download/v0.1.1/xframe-demo-v0.1.1.apk)** · **[下载 AAR](https://github.com/soloong/XFrameAnimation/releases/download/v0.1.1/xframe-v0.1.1.aar)** · [v0.1.1 Release](https://github.com/soloong/XFrameAnimation/releases/tag/v0.1.1)
+**[下载 Demo APK](https://github.com/soloong/XFrameAnimation/releases/download/v0.1.2/xframe-demo-v0.1.2.apk)** · **[下载 AAR](https://github.com/soloong/XFrameAnimation/releases/download/v0.1.2/xframe-v0.1.2.aar)** · [v0.1.2 Release](https://github.com/soloong/XFrameAnimation/releases/tag/v0.1.2)
 
 Demo 要求 Android 7.0（API 24）及以上。接入方法见下方示例，也可直接从源码构建。
 
@@ -148,7 +148,7 @@ XFrameAnimation 包含 **两种运行时播放器**、**一个共享播放控制
 
 <img src="docs/images/mirror-demo.gif" width="480" alt="同一动效在左侧大尺寸 ImageView 和右侧小尺寸 View 背景中同向同步播放">
 
-[从源码运行 Demo](#运行示例)后，点击 **打开 Mirror 演示**。左侧是 128 dp 的 ImageView，右侧是 72 dp 的 View 背景。两处默认同向，在同一时间显示同一帧。翻转和半透明开关都只影响右侧的小 View。
+[安装 Demo APK](https://github.com/soloong/XFrameAnimation/releases/download/v0.1.2/xframe-demo-v0.1.2.apk)后，点击 **打开 Mirror 演示**。左侧是 128 dp 的 ImageView，右侧是 72 dp 的 View 背景。两处默认同向，在同一时间显示同一帧。翻转和半透明开关都只影响右侧的小 View。
 
 在 UI 线程把两个 View 绑定到同一个控制器。`R.drawable.pulse` 使用普通的 PNG `animation-list`，将 `mirror` 保存在页面字段中。
 
@@ -225,7 +225,7 @@ Windows 使用 `gradlew.bat`。只有最后两条命令需要连接设备。构�
 
 ### Maven Central
 
-`xframe` 0.1.1 支持 API 19 起的设备，包含 Lazy 和 Atlas 两种播放器。请启用 AndroidX。确认 `settings.gradle.kts` 的依赖仓库包含 `google()` 和 `mavenCentral()`，再将依赖添加到应用模块。
+`xframe` 0.1.2 支持 API 19 及以上版本，包含 Lazy、Atlas，以及通过 `MirrorFrameAnimation` 实现的多 View 同频共帧。请启用 AndroidX。确认 `settings.gradle.kts` 的依赖仓库包含 `google()` 和 `mavenCentral()`，再将依赖添加到应用模块。
 
 ```kotlin
 // settings.gradle.kts
@@ -240,7 +240,7 @@ dependencyResolutionManagement {
 ```kotlin
 // app/build.gradle.kts
 dependencies {
-    implementation("io.github.soloong:xframe:0.1.1")
+    implementation("io.github.soloong:xframe:0.1.2")
 }
 ```
 
