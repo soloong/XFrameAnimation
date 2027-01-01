@@ -28,13 +28,13 @@ Source-animation preview: 16 frames at 60 ms each. Install the demo to switch be
 
 The demo requires Android 7.0 / API 24 or later. Integration and source-build instructions follow below.
 
-## Why spend more CPU to use less memory?
+## Why trade a small increase in CPU time for lower memory use?
 
 A screen can stutter before an animation even starts. On a cold load, Android's `AnimationDrawable` can resolve and decode the PNG frames while inflating the list. When this happens on the main thread, the work competes with layout, input and drawing. At 60 Hz the entire UI has about **16.7 ms** per refresh. The playback Jank numbers below cover the post-warm-up window, after synchronous creation.
 
 Moving loading to a worker helps responsiveness. **How many decoded frames stay alive** is a separate decision. At 512×512 in ARGB_8888, each distinct full-size frame needs 1 MiB of pixels. Sixty frames need **60 MiB**. Three different sequences loaded together could hold **180 MiB** before other screen content or temporary allocations. Even small PNG files can exhaust the available memory and cause an `OutOfMemoryError`. These are [decoded bitmap estimates](https://developer.android.com/topic/performance/graphics/load-bitmap) at source resolution.
 
-**Lazy trades some playback CPU for room to load the rest of the screen.** It prefetches frames on a worker and reuses bitmap storage as old frames leave the cache. On this run, Lazy reduced the added process memory by **44%** and used **16.8 more process CPU ms per second** than the system player. At almost the same animation change rate (14.99 vs. 15.00/s), the median process CPU cost per observed change rose from 5.52 to 6.64 ms (+1.12 ms, about 20%). A heavier decode workload or several animations playing together can delay frame changes and increase power use.
+**Lazy trades some playback CPU for room to load the rest of the screen.** It prefetches frames on a worker and reuses bitmap storage as old frames leave the cache. In the original orbit benchmark, Lazy’s added process PSS at the end of playback was **58% lower** than the system player’s. In the newer CPU and Jank run, Lazy used **16.8 more process CPU ms per second**. At almost the same animation change rate (14.99 vs. 15.00/s), the median process CPU cost per observed change rose from 5.52 to 6.64 ms (+1.12 ms, about 20%). A heavier decode workload or several animations playing together can delay frame changes and increase power use.
 
 ### Can Lazy replace AnimationDrawable?
 
@@ -52,20 +52,32 @@ This atlas needs ten region draws per frame on average, above Auto's draw budget
 
 **Setup.** API 31 ARM64 emulator at 60 Hz with SwiftShader software graphics, one 256×256 px ImageView in the debug demo, and the same 16 orbit frames at 60 ms each. System and Lazy used the original list. Atlas used the compiled equivalent, which draws ten regions per source frame on average. Each player ran in three fresh app processes, with the order rotated. [Raw trials and medians](docs/playback-benchmark.tsv).
 
-#### CPU and process memory
+#### CPU time
 
-| Player | Synchronous load (ms) | Playback window (wall ms) | Process CPU in window (ms) | Process CPU (ms/s) | Process CPU per observed change (ms) | Added PSS (KiB, min–max) |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| `AnimationDrawable` | 6.75 | 5002 | 414 | 82.8 | 5.52 | 2,801 (2,800–2,852) |
-| `LazyAnimationDrawable` | 3.50 | 5001 | 498 | 99.6 | 6.64 | 1,575 (1,535–1,720) |
-| `AtlasAnimationDrawable` | 4.27 | 5002 | 699 | 139.7 | 8.42 | 918 (883–937) |
+| Player | Synchronous load (ms) | Playback window (wall ms) | Process CPU in window (ms) | Process CPU (ms/s) | Process CPU per observed change (ms) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `AnimationDrawable` | 6.75 | 5002 | 414 | 82.8 | 5.52 |
+| `LazyAnimationDrawable` | 3.50 | 5001 | 498 | 99.6 | 6.64 |
+| `AtlasAnimationDrawable` | 4.27 | 5002 | 699 | 139.7 | 8.42 |
 
 - **Window CPU** is the change in `Process.getElapsedCpuTime()` across roughly **5 s of playback after 2 s of warm-up**. It sums CPU running time across app threads, including work such as prefetch and decode. Loading, warm-up, GPU time, and work done outside the app process are outside this CPU figure. Dividing by actual wall seconds gives **CPU ms/s**. For scale, 100 ms/s is about 10% of one fully busy core.
 - **CPU per observed change** divides each trial’s whole-process CPU time by its animation frame-index changes observed in `ImageView.onDraw()`. For example, Lazy’s second trial used 498 CPU ms over 5.002 s and changed frames 75 times, or 99.6 CPU ms/s and 6.64 CPU ms per change. It is an amortized CPU cost. It has no per-draw timing, UI-thread breakdown, or frame deadline information.
-- **Added PSS** is the app process PSS sampled after the window and its 250 ms frame-report drain, minus the empty-view PSS before loading. Playback continues through the second sample. PSS includes proportional shares of shared pages and reflects a snapshot, so this is neither a peak nor a bitmap allocation measurement.
-- **Single-frame bitmap memory** is a separate size calculation. One 256×256 ARGB_8888 bitmap contains **256 KiB** of pixels at source size; 16 such distinct resident bitmaps would contain **4 MiB**. Lazy holds a moving working set and reusable buffers. Atlas shares a **449 KiB** decoded orbit sheet (427×269×4 bytes); it can also need a per-player reconstruction buffer on some density paths. Use `Bitmap.getAllocationByteCount()` to inspect a bitmap’s allocated storage.
 
-Synchronous load measures Drawable creation only. Lazy can defer work, so this column gives no time-to-first-display measurement. The table reports per-trial medians; the PSS parentheses give the observed range.
+Synchronous load measures Drawable creation only. Lazy can defer work, so the load column gives no time-to-first-display measurement. CPU figures are medians of three runs.
+
+#### Process memory across the entire playback
+
+PSS is the memory attributed to the app process, including its proportional share of shared pages. Each value below subtracts the same run’s empty-view baseline. The first data column preserves the original orbit results measured at the end of playback. The remaining columns are from new memory runs. Those runs use the same orbit setup and three fresh processes per player. They run separately from CPU and Jank collection so periodic PSS reads stay out of those measurements. [Memory samples for all nine runs](docs/playback-memory.tsv).
+
+| Player | Original end-of-playback PSS increase (KiB, min–max) | New PSS increase after loading (KiB) | New PSS increase during seconds 2–7 (KiB) | New sampled peak PSS increase, seconds 0–7 (KiB, min–max) |
+| --- | ---: | ---: | ---: | ---: |
+| `AnimationDrawable` | 3,364 (3,323–3,368) | 2,567 | 2,859 | 2,975 (2,958–3,044) |
+| `LazyAnimationDrawable` | 1,406 (1,318–1,490) | 429 | 1,444 | 1,490 (1,475–1,682) |
+| `AtlasAnimationDrawable` | 1,400 (1,383–1,437) | 624 | 927 | 1,019 (1,004–1,068) |
+
+The runner takes one reading after Drawable creation and attachment, then samples every 500 ms from playback start through about 7 s. Each row reports the median of the three runs. For the steady segment, each run contributes its median from 2 s onward. For the sampled peak, each run contributes its largest playback reading. A 500 ms interval can miss short spikes, and the table does not establish the peak during synchronous loading or memory allocated outside the app process.
+
+For bitmap budgeting, add the allocations that can coexist: **decoded resident frames, the current frame, prefetch and decode buffers, and reusable bitmaps**, counting shared storage once. One original 256×256 ARGB_8888 frame contains 256 KiB of pixels; sixteen distinct decoded frames would contain 4 MiB if resident at once. Atlas uses a shared orbit bitmap of about 449 KiB plus any per-player reconstruction buffers. These examples describe pixel storage; the table measures the whole app process across a playback run.
 
 #### Animation frame changes and window Jank
 
@@ -88,6 +100,7 @@ Replace SERIAL with an unlocked device's serial from `adb devices`. The [runner]
 ./gradlew :demo:assembleDebug
 adb -s SERIAL install -r demo/build/outputs/apk/debug/demo-debug.apk
 python3 scripts/benchmark.py SERIAL
+python3 scripts/benchmark.py SERIAL --memory
 ```
 
 </details>

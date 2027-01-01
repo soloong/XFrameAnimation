@@ -27,7 +27,9 @@ import io.github.soloong.xframe.animation.XFrameDrawable;
 
 /** One fresh process per sample. See scripts/benchmark.py. */
 public final class BenchmarkActivity extends Activity {
+    private static final int WARM_UP_MS = 2000;
     private static final int SAMPLE_MS = 5000;
+    private static final int MEMORY_INTERVAL_MS = 500;
     private static final int FRAME_METRICS_DRAIN_MS = 250;
 
     private ImageView view;
@@ -87,6 +89,12 @@ public final class BenchmarkActivity extends Activity {
         }
         view.setImageDrawable(d);
         Animatable animation = (Animatable) d;
+        if (getIntent().getBooleanExtra("memory_only", false)) {
+            logMemory(player, baseline, -1);
+            animation.start();
+            capturePlaybackMemory(player, baseline, animation, SystemClock.uptimeMillis(), 0);
+            return;
+        }
         animation.start();
         view.postDelayed(() -> {
             if (Build.VERSION.SDK_INT >= 31) {
@@ -114,7 +122,27 @@ public final class BenchmarkActivity extends Activity {
                     finish();
                 }, FRAME_METRICS_DRAIN_MS);
             }, SAMPLE_MS);
-        }, 2000);
+        }, WARM_UP_MS);
+    }
+
+    private void capturePlaybackMemory(String player, long baseline, Animatable animation,
+                                       long startMs, int offsetMs) {
+        logMemory(player, baseline, SystemClock.uptimeMillis() - startMs);
+        if (offsetMs == WARM_UP_MS + SAMPLE_MS) {
+            if (!animation.isRunning() || changes < 16) throw new IllegalStateException("Playback stalled");
+            animation.stop();
+            finish();
+            return;
+        }
+        int nextOffset = offsetMs + MEMORY_INTERVAL_MS;
+        view.postDelayed(() -> capturePlaybackMemory(player, baseline, animation, startMs, nextOffset),
+                Math.max(0, startMs + nextOffset - SystemClock.uptimeMillis()));
+    }
+
+    private void logMemory(String player, long baseline, long elapsedMs) {
+        long pss = Debug.getPss();
+        Log.i("XFrameBench", getIntent().getIntExtra("trial", 0) + " " + player
+                + " memory " + elapsedMs + " " + baseline + " " + pss);
     }
 
     @android.annotation.TargetApi(31)
